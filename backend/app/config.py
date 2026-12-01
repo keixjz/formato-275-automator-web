@@ -46,6 +46,17 @@ class Settings(BaseSettings):
     app_port: int = 8000
     max_search_results: int = 25
 
+    # Historial de documentos generados (GitHub privado en producción, local como respaldo)
+    github_token: str = ""
+    github_history_repo: str = "keixjz/formato-275-automator"
+    github_history_branch: str = "main"
+    github_history_dir: str = "generated_history"
+    local_history_dir: Path = BASE_DIR / "data" / "history"
+
+    def history_backend(self) -> Literal["github", "local"]:
+        """Retorna 'github' si hay token configurado, o 'local' en caso contrario."""
+        return "github" if self.github_token.strip() else "local"
+
     def resolve_path(self, path: Path) -> Path:
         """Resuelve rutas relativas respecto a la raíz del proyecto."""
         return path if path.is_absolute() else (BASE_DIR / path).resolve()

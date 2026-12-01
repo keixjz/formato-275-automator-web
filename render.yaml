@@ -22,3 +22,11 @@ services:
         value: Formato_275_{apellidos_nombres}_{numero_ticket}.docx
       - key: MAX_SEARCH_RESULTS
         value: "25"
+      - key: GITHUB_HISTORY_REPO
+        value: keixjz/formato-275-automator
+      - key: GITHUB_HISTORY_BRANCH
+        value: main
+      - key: GITHUB_HISTORY_DIR
+        value: generated_history
+      - key: GITHUB_TOKEN
+        sync: false

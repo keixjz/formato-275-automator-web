@@ -23,6 +23,78 @@ function toUpperSet(values) {
   return new Set((values || []).map((v) => String(v).trim().toUpperCase()).filter(Boolean));
 }
 
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function normText(text) {
+  return String(text ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function formatHistoryDate(isoString) {
+  if (!isoString) return "";
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return isoString;
+  return dt.toLocaleString("es-VE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return "";
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+const state = {
+  schemaFields: [],
+  editedValues: {},
+  validationActive: false,
+  ambiguousValues: toUpperSet(DEFAULT_AMBIGUOUS_VALUES),
+  notApplicableValues: toUpperSet(DEFAULT_NOT_APPLICABLE_VALUES),
+  tramiteProfiles: {},
+  activeTramite: "",
+  historyItems: [],
+  loadedHistoryId: null
+};
+
+const els = {
+  healthBar: document.getElementById("healthBar"),
+  systemAlert: document.getElementById("systemAlert"),
+  historySearchForm: document.getElementById("historySearchForm"),
+  historySearchInput: document.getElementById("historySearchInput"),
+  historySearchBtn: document.getElementById("historySearchBtn"),
+  historyRefreshBtn: document.getElementById("historyRefreshBtn"),
+  historyCount: document.getElementById("historyCount"),
+  historyStorageBadge: document.getElementById("historyStorageBadge"),
+  historyStatusBanner: document.getElementById("historyStatusBanner"),
+  historyList: document.getElementById("historyList"),
+  feedbackSection: document.getElementById("feedbackSection"),
+  previewEyebrow: document.getElementById("previewEyebrow"),
+  previewTitle: document.getElementById("previewTitle"),
+  previewSubtitle: document.getElementById("previewSubtitle"),
+  validationSummaryBadge: document.getElementById("validationSummaryBadge"),
+  validationBanner: document.getElementById("validationBanner"),
+  previewForm: document.getElementById("previewForm"),
+  fieldsContainer: document.getElementById("fieldsContainer"),
+  incompleteConfirmBox: document.getElementById("incompleteConfirmBox"),
+  allowIncompleteCheckbox: document.getElementById("allowIncompleteCheckbox"),
+  recordMetaText: document.getElementById("recordMetaText"),
+  clearFieldsBtn: document.getElementById("clearFieldsBtn"),
+  generateBtn: document.getElementById("generateBtn")
+};
+
 function setFieldValue(key, value) {
   const next = value ?? "";
   state.editedValues[key] = next;
@@ -67,80 +139,22 @@ function applyTramiteProfile(tramite) {
   });
 }
 
-const state = {
-  schemaFields: [],
-  matches: [],
-  activeRecord: null,
-  editedValues: {},
-  validationActive: false,
-  ambiguousValues: toUpperSet(DEFAULT_AMBIGUOUS_VALUES),
-  notApplicableValues: toUpperSet(DEFAULT_NOT_APPLICABLE_VALUES),
-  tramiteProfiles: {},
-  activeTramite: ""
-};
-
-const els = {
-  healthBar: document.getElementById("healthBar"),
-  systemAlert: document.getElementById("systemAlert"),
-  searchForm: document.getElementById("searchForm"),
-  searchInput: document.getElementById("searchInput"),
-  searchBtn: document.getElementById("searchBtn"),
-  clearBtn: document.getElementById("clearBtn"),
-  feedbackSection: document.getElementById("feedbackSection"),
-  disambiguationSection: document.getElementById("disambiguationSection"),
-  matchesCount: document.getElementById("matchesCount"),
-  matchesList: document.getElementById("matchesList"),
-  previewSection: document.getElementById("previewSection"),
-  previewEyebrow: document.getElementById("previewEyebrow"),
-  previewTitle: document.getElementById("previewTitle"),
-  previewSubtitle: document.getElementById("previewSubtitle"),
-  validationSummaryBadge: document.getElementById("validationSummaryBadge"),
-  validationBanner: document.getElementById("validationBanner"),
-  previewForm: document.getElementById("previewForm"),
-  fieldsContainer: document.getElementById("fieldsContainer"),
-  incompleteConfirmBox: document.getElementById("incompleteConfirmBox"),
-  allowIncompleteCheckbox: document.getElementById("allowIncompleteCheckbox"),
-  recordMetaText: document.getElementById("recordMetaText"),
-  resetValuesBtn: document.getElementById("resetValuesBtn"),
-  clearFieldsBtn: document.getElementById("clearFieldsBtn"),
-  generateBtn: document.getElementById("generateBtn")
-};
-
-function escapeHtml(text) {
-  return String(text ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function normText(text) {
-  return String(text ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
-
 async function loadHealth() {
   try {
     const res = await fetch("/api/health");
     const data = await res.json();
 
-    const dbPill = data.database_connected
-      ? '<span class="pill pill-ok">Base de datos conectada</span>'
-      : '<span class="pill pill-danger">Error de base de datos</span>';
-
     const tplPill = data.template_exists
       ? '<span class="pill pill-ok">Plantilla 275 lista</span>'
       : '<span class="pill pill-danger">Falta plantilla 275</span>';
 
-    els.healthBar.innerHTML = `${dbPill}${tplPill}`;
+    const histPill = data.history_backend === "github"
+      ? '<span class="pill pill-ok">Historial: GitHub privado</span>'
+      : '<span class="pill pill-neutral">Historial: Local</span>';
+
+    els.healthBar.innerHTML = `${tplPill}${histPill}`;
 
     const alerts = [];
-    if (!data.database_connected && data.database_error) {
-      alerts.push(`Base de datos: ${data.database_error}`);
-    }
     if (!data.template_exists) {
       alerts.push(`No se encontró la plantilla en ${data.template_path}`);
     }
@@ -201,7 +215,7 @@ async function loadFieldSchema() {
 }
 
 function enterManualMode() {
-  state.activeRecord = null;
+  state.loadedHistoryId = null;
   state.validationActive = false;
   state.editedValues = {};
   state.activeTramite = "";
@@ -210,12 +224,11 @@ function enterManualMode() {
   });
 
   els.allowIncompleteCheckbox.checked = false;
-  els.previewEyebrow.textContent = "Llenado manual o autocompletado";
+  els.previewEyebrow.textContent = "Ingreso manual de datos";
   els.previewTitle.textContent = "Datos para generar el Formato 275";
   els.previewSubtitle.textContent =
-    "Completa los campos directamente aquí o usa el buscador superior para cargar un alumno.";
+    "Completa los campos y presiona «Generar y descargar Formato 275 (.docx)». Cada documento se guardará automáticamente en el historial.";
   els.recordMetaText.textContent = "Origen: ingreso manual directo";
-  els.resetValuesBtn.classList.add("hidden");
 
   renderFieldsForm(state.schemaFields);
   updateValidationUI();
@@ -237,123 +250,134 @@ function clearFeedback() {
   els.feedbackSection.innerHTML = "";
 }
 
-function resetAll() {
-  state.matches = [];
-  els.searchInput.value = "";
-  clearFeedback();
-  els.disambiguationSection.classList.add("hidden");
-  enterManualMode();
-  els.searchInput.focus();
-}
-
-async function handleSearch(event) {
-  event.preventDefault();
-  const query = els.searchInput.value.trim();
-  if (!query) return;
-
-  clearFeedback();
-  els.disambiguationSection.classList.add("hidden");
-  els.searchBtn.disabled = true;
-  els.searchBtn.textContent = "Buscando...";
+async function loadHistory(query = "") {
+  els.historyStatusBanner.classList.add("hidden");
+  els.historySearchBtn.disabled = true;
 
   try {
-    const res = await fetch(`/api/students/search?q=${encodeURIComponent(query)}`);
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    params.set("limit", "50");
+
+    const res = await fetch(`/api/history?${params.toString()}`);
     const data = await res.json();
 
     if (!res.ok) {
-      showFeedback("danger", "No se pudo realizar la búsqueda", data.detail || "Error en el servidor.");
+      els.historyStorageBadge.className = "pill pill-danger";
+      els.historyStorageBadge.textContent = "Error al leer historial";
+      els.historyStatusBanner.className = "banner banner-danger";
+      els.historyStatusBanner.textContent = data.detail || "No se pudo consultar el historial.";
+      els.historyStatusBanner.classList.remove("hidden");
+      els.historyList.innerHTML = "";
+      els.historyCount.textContent = "0";
       return;
     }
 
-    state.matches = data.records || [];
+    state.historyItems = data.items || [];
+    els.historyCount.textContent = String(state.historyItems.length);
+    els.historyStorageBadge.className =
+      data.storage_backend === "github" ? "pill pill-ok" : "pill";
+    els.historyStorageBadge.textContent =
+      data.storage_backend === "github" ? "Almacén: GitHub privado" : "Almacén: Local";
 
-    if (data.status === "not_found") {
-      showFeedback(
-        "warning",
-        `Sin coincidencias para "${query}"`,
-        "No se encontró en la base de datos. Puedes intentar con otro término o llenar los campos manualmente abajo para generar el Formato 275."
-      );
-      return;
-    }
-
-    if (data.status === "single") {
-      selectRecord(state.matches[0]);
-      return;
-    }
-
-    renderDisambiguationList(state.matches);
+    renderHistoryList(state.historyItems, query.trim());
   } catch {
-    showFeedback("danger", "Error de red", "No fue posible comunicarse con el servidor.");
+    els.historyStorageBadge.className = "pill pill-danger";
+    els.historyStorageBadge.textContent = "Sin conexión";
+    els.historyList.innerHTML =
+      '<div class="history-empty">No se pudo conectar con el servidor para cargar el historial.</div>';
   } finally {
-    els.searchBtn.disabled = false;
-    els.searchBtn.textContent = "Buscar alumno";
+    els.historySearchBtn.disabled = false;
   }
 }
 
-function renderDisambiguationList(records) {
-  els.matchesCount.textContent = String(records.length);
-  els.matchesList.innerHTML = records
-    .map((rec) => {
-      const hasIssues = rec.missing_required_fields.length > 0 || rec.ambiguous_fields.length > 0;
-      const badge = hasIssues
-        ? '<span class="pill pill-warning">Revisar datos</span>'
-        : '<span class="pill pill-ok">Completo</span>';
+function renderHistoryList(items, query) {
+  if (!items.length) {
+    els.historyList.innerHTML = query
+      ? `<div class="history-empty">No se encontraron documentos en el historial para <strong>"${escapeHtml(query)}"</strong>.</div>`
+      : '<div class="history-empty">Aún no hay documentos generados en el historial. Llena el formulario de abajo para emitir el primero.</div>';
+    return;
+  }
+
+  els.historyList.innerHTML = items
+    .map((item) => {
+      const title = item.apellidos_nombres || item.filename;
+      const details = [
+        item.cedula_identidad,
+        item.nombre_tramite,
+        item.sede_ciudad,
+        item.numero_ticket ? `Ticket ${item.numero_ticket}` : "",
+        formatHistoryDate(item.created_at),
+        formatBytes(item.size_bytes)
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
       return `
-        <button type="button" class="match-item" data-record-id="${escapeHtml(rec.record_id)}">
-          <div>
-            <div class="match-title">${escapeHtml(rec.display_name)}</div>
-            <div class="match-sub">${escapeHtml(rec.summary_subtitle)}</div>
+        <article class="history-item">
+          <div class="history-item-info">
+            <div class="history-item-title">${escapeHtml(title)}</div>
+            <div class="history-item-sub">${escapeHtml(details)}</div>
+            <div class="history-item-file">${escapeHtml(item.filename)}</div>
           </div>
-          ${badge}
-        </button>
+          <div class="history-item-actions">
+            <button type="button" class="btn btn-ghost btn-sm js-load-history" data-id="${escapeHtml(item.id)}">
+              Cargar datos
+            </button>
+            <a class="btn btn-primary btn-sm" href="/api/history/${encodeURIComponent(item.id)}/download" download="${escapeHtml(item.filename)}">
+              Descargar .docx
+            </a>
+          </div>
+        </article>
       `;
     })
     .join("");
 
-  els.matchesList.querySelectorAll(".match-item").forEach((btn) => {
+  els.historyList.querySelectorAll(".js-load-history").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = btn.getAttribute("data-record-id");
-      const found = state.matches.find((r) => r.record_id === id);
-      if (found) {
-        els.matchesList.querySelectorAll(".match-item").forEach((el) => el.classList.remove("selected"));
-        btn.classList.add("selected");
-        selectRecord(found);
-      }
+      const id = btn.getAttribute("data-id");
+      if (id) loadHistoryIntoForm(id);
     });
   });
-
-  els.disambiguationSection.classList.remove("hidden");
 }
 
-function selectRecord(record) {
-  state.activeRecord = record;
-  state.validationActive = true;
-  state.editedValues = {};
-  record.fields.forEach((f) => {
-    // Si es un campo de lista y coincide ignorando tildes/mayúsculas, usa la opción registrada
-    let initialVal = f.value ?? "";
-    if (f.type === "select" && initialVal && Array.isArray(f.options)) {
-      const matchedOpt = f.options.find((opt) => normText(opt) === normText(initialVal));
-      if (matchedOpt) initialVal = matchedOpt;
+async function loadHistoryIntoForm(docId) {
+  clearFeedback();
+  try {
+    const res = await fetch(`/api/history/${encodeURIComponent(docId)}`);
+    const detail = await res.json();
+    if (!res.ok) {
+      showFeedback("danger", "Error al cargar registro", detail.detail || "No encontrado en historial.");
+      return;
     }
-    state.editedValues[f.key] = initialVal;
-  });
-  state.activeTramite =
-    state.editedValues.nombre_tramite || state.editedValues.caso || "";
-  els.allowIncompleteCheckbox.checked = false;
 
-  els.previewEyebrow.textContent = "Registro cargado desde base de datos · Revisión previa";
-  els.previewTitle.textContent = record.display_name;
-  els.previewSubtitle.textContent = record.summary_subtitle;
-  els.recordMetaText.textContent = `ID interno de registro: ${record.record_id}`;
-  els.resetValuesBtn.classList.remove("hidden");
+    state.loadedHistoryId = detail.id;
+    state.validationActive = true;
+    state.editedValues = {};
 
-  renderFieldsForm(record.fields);
-  updateValidationUI();
-}
+    state.schemaFields.forEach((f) => {
+      let val = detail.fields?.[f.key] ?? "";
+      if (f.type === "select" && val && Array.isArray(f.options)) {
+        const matchedOpt = f.options.find((opt) => normText(opt) === normText(val));
+        if (matchedOpt) val = matchedOpt;
+      }
+      state.editedValues[f.key] = val;
+    });
+    state.activeTramite =
+      state.editedValues.nombre_tramite || state.editedValues.caso || "";
 
-function getCurrentFieldsDefinition() {
-  return state.activeRecord ? state.activeRecord.fields : state.schemaFields;
+    els.allowIncompleteCheckbox.checked = false;
+    els.previewEyebrow.textContent = "Cargado desde historial · Editable";
+    els.previewTitle.textContent = detail.apellidos_nombres || detail.filename;
+    els.previewSubtitle.textContent = `Emitido el ${formatHistoryDate(detail.created_at)} · Puedes editar cualquier campo y generar una nueva copia.`;
+    els.recordMetaText.textContent = `Basado en historial ID: ${detail.id}`;
+
+    renderFieldsForm(state.schemaFields);
+    updateValidationUI();
+    els.previewForm.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch {
+    showFeedback("danger", "Error de red", "No se pudo cargar el registro del historial.");
+  }
 }
 
 function createSelectControl(field) {
@@ -422,7 +446,6 @@ function createSelectControl(field) {
       if (field.key === "nombre_tramite" || field.key === "caso") {
         applyTramiteProfile(select.value);
       } else if (state.activeTramite) {
-        // Actualiza copias como Sede de Cambio cuando cambia el campo origen.
         applyTramiteProfile(state.activeTramite);
       }
     }
@@ -542,9 +565,8 @@ function renderFieldsForm(fields) {
 function evaluateCurrentFields() {
   const missingRequired = [];
   const ambiguousFields = [];
-  const fields = getCurrentFieldsDefinition();
 
-  fields.forEach((field) => {
+  state.schemaFields.forEach((field) => {
     const val = (state.editedValues[field.key] ?? "").trim();
     const isMissing = val === "";
     const isNotApplicable = state.notApplicableValues.has(val.toUpperCase());
@@ -652,14 +674,14 @@ async function handleGenerateDocx(event) {
   }
 
   els.generateBtn.disabled = true;
-  els.generateBtn.textContent = "Generando .docx...";
+  els.generateBtn.textContent = "Generando y guardando .docx...";
 
   try {
     const res = await fetch("/api/documents/275/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        record_id: state.activeRecord ? state.activeRecord.record_id : null,
+        record_id: null,
         fields: state.editedValues,
         allow_incomplete: Boolean(els.allowIncompleteCheckbox.checked)
       })
@@ -676,6 +698,10 @@ async function handleGenerateDocx(event) {
 
     const blob = await res.blob();
     const filename = res.headers.get("X-Generated-Filename") || "Formato_275.docx";
+    const historySaved = res.headers.get("X-History-Saved") === "true";
+    const historyBackend = res.headers.get("X-History-Backend") || "local";
+    const historyError = res.headers.get("X-History-Error");
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -684,6 +710,23 @@ async function handleGenerateDocx(event) {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+
+    if (historySaved) {
+      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almacén local";
+      showFeedback(
+        "ok",
+        "Formato 275 generado y guardado",
+        `Se descargó "${filename}" y quedó respaldado en el historial (${targetLabel}).`
+      );
+      await loadHistory(els.historySearchInput.value);
+    } else {
+      const reason = historyError ? decodeURIComponent(historyError) : "error desconocido";
+      showFeedback(
+        "warning",
+        "Documento descargado (sin respaldo en historial)",
+        `Se descargó "${filename}", pero no pudo guardarse en el historial: ${reason}`
+      );
+    }
   } catch {
     showFeedback("danger", "Error de red", "No se pudo descargar el documento Word.");
   } finally {
@@ -692,12 +735,17 @@ async function handleGenerateDocx(event) {
   }
 }
 
-els.searchForm.addEventListener("submit", handleSearch);
-els.clearBtn.addEventListener("click", resetAll);
-els.allowIncompleteCheckbox.addEventListener("change", updateValidationUI);
-els.resetValuesBtn.addEventListener("click", () => {
-  if (state.activeRecord) selectRecord(state.activeRecord);
+els.historySearchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadHistory(els.historySearchInput.value);
 });
+
+els.historyRefreshBtn.addEventListener("click", () => {
+  els.historySearchInput.value = "";
+  loadHistory("");
+});
+
+els.allowIncompleteCheckbox.addEventListener("change", updateValidationUI);
 els.clearFieldsBtn.addEventListener("click", () => {
   clearFeedback();
   enterManualMode();
@@ -705,4 +753,5 @@ els.clearFieldsBtn.addEventListener("click", () => {
 els.previewForm.addEventListener("submit", handleGenerateDocx);
 
 loadHealth();
+loadHistory();
 loadValidationRules().then(loadFieldSchema);

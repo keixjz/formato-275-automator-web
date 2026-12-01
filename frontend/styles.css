@@ -486,6 +486,74 @@ body {
   color: var(--text-muted);
 }
 
+.history-list {
+  margin-top: 14px;
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.history-item-info {
+  min-width: 0;
+}
+
+.history-item-title {
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.history-item-sub {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.history-item-file {
+  font-family: Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--primary);
+  margin-top: 3px;
+  word-break: break-all;
+}
+
+.history-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 0.84rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history-empty {
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
 /* Diseño adaptable a celulares y tablets */
 @media (max-width: 640px) {
   .app-shell {
@@ -532,5 +600,18 @@ body {
   .action-buttons .btn,
   .search-input-wrap .btn {
     width: 100%;
+  }
+
+  .history-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .history-item-actions {
+    width: 100%;
+  }
+
+  .history-item-actions .btn {
+    flex: 1 1 auto;
   }
 }

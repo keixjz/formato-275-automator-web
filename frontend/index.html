@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Automatización Documental — Formato 275</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261201e" />
 </head>
 <body>
   <div class="app-shell">
@@ -13,7 +13,7 @@
         <div class="brand-badge">275</div>
         <div>
           <h1>Generador de Formato 275</h1>
-          <p class="subtitle">Busca un alumno para autocompletar o ingresa los datos directamente para generar el Word (.docx)</p>
+          <p class="subtitle">Ingresa los datos manualmente para generar el Word (.docx) o busca y descarga documentos en el historial</p>
         </div>
       </div>
       <div class="health-bar" id="healthBar" aria-live="polite">
@@ -24,44 +24,41 @@
     <div id="systemAlert" class="banner banner-warning hidden" role="alert"></div>
 
     <main class="workspace">
-      <section class="card search-card">
-        <form id="searchForm" class="search-form" autocomplete="off">
-          <label for="searchInput" class="sr-only">Nombre del alumno, cédula, ticket o ID</label>
+      <section class="card history-card" aria-label="Historial de documentos generados">
+        <div class="section-header history-header">
+          <div>
+            <span class="eyebrow">Historial y recuperación</span>
+            <h2>Documentos generados (<span id="historyCount">0</span>)</h2>
+            <p class="section-desc">Si pierdes un Formato 275 ya emitido, búscalo aquí por nombre, cédula, ticket, trámite o sede y descárgalo nuevamente.</p>
+          </div>
+          <div id="historyStorageBadge" class="pill">Cargando historial...</div>
+        </div>
+
+        <form id="historySearchForm" class="search-form" autocomplete="off">
+          <label for="historySearchInput" class="sr-only">Buscar en el historial de documentos</label>
           <div class="search-input-wrap">
             <input
-              id="searchInput"
+              id="historySearchInput"
               type="search"
-              placeholder="Buscar alumno por apellidos y nombres, cédula, ticket, caso o ID..."
-              autofocus
-              required
+              placeholder="Buscar en el historial por nombre, cédula, ticket, trámite o sede..."
             />
-            <button type="submit" id="searchBtn" class="btn btn-primary">Buscar alumno</button>
-            <button type="button" id="clearBtn" class="btn btn-ghost">Limpiar todo</button>
+            <button type="submit" id="historySearchBtn" class="btn btn-primary">Buscar en historial</button>
+            <button type="button" id="historyRefreshBtn" class="btn btn-ghost">Ver todos</button>
           </div>
         </form>
-        <p class="search-hint">
-          Opcional: busca un alumno (ej. <code>Ana Sofia</code>, <code>Maria Fernanda</code> o <code>Carlos Eduardo</code>) para cargar sus datos automáticamente, o llena el formulario de abajo manualmente.
-        </p>
+
+        <div id="historyStatusBanner" class="banner hidden" role="status"></div>
+        <div id="historyList" class="history-list"></div>
       </section>
 
       <section id="feedbackSection" class="hidden"></section>
 
-      <section id="disambiguationSection" class="card hidden" aria-label="Resultados múltiples">
-        <div class="section-header">
-          <div>
-            <h2>Coincidencias encontradas (<span id="matchesCount">0</span>)</h2>
-            <p class="section-desc">Se encontraron múltiples registros o posibles homónimos. Selecciona el alumno correcto para cargar sus datos.</p>
-          </div>
-        </div>
-        <div id="matchesList" class="matches-list"></div>
-      </section>
-
       <section id="previewSection" class="card" aria-label="Datos para generar el Formato 275">
         <div class="section-header preview-header">
           <div>
-            <span class="eyebrow" id="previewEyebrow">Llenado manual o autocompletado</span>
+            <span class="eyebrow" id="previewEyebrow">Ingreso manual de datos</span>
             <h2 id="previewTitle">Datos para generar el Formato 275</h2>
-            <p id="previewSubtitle" class="section-desc">Completa o revisa los campos y presiona «Generar y descargar Formato 275 (.docx)».</p>
+            <p id="previewSubtitle" class="section-desc">Completa los campos y presiona «Generar y descargar Formato 275 (.docx)». Cada documento se guardará automáticamente en el historial.</p>
           </div>
           <div id="validationSummaryBadge" class="pill">Modo manual</div>
         </div>
@@ -83,7 +80,6 @@
               <span id="recordMetaText">Origen: ingreso manual directo</span>
             </div>
             <div class="action-buttons">
-              <button type="button" id="resetValuesBtn" class="btn btn-ghost hidden">Restaurar datos del alumno</button>
               <button type="button" id="clearFieldsBtn" class="btn btn-ghost">Vaciar campos</button>
               <button type="submit" id="generateBtn" class="btn btn-success">
                 Generar y descargar Formato 275 (.docx)
@@ -95,6 +91,6 @@
     </main>
   </div>
 
-  <script type="module" src="/static/app.js?v=20261201d"></script>
+  <script type="module" src="/static/app.js?v=20261201e"></script>
 </body>
 </html>

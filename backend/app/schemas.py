@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 FieldInputType = Literal["text", "date", "number", "textarea", "select"]
+HistoryBackendType = Literal["github", "local"]
 
 
 class FieldMetadataSchema(BaseModel):
@@ -85,6 +86,40 @@ class GenerateDocumentRequest(BaseModel):
     allow_incomplete: bool = False
 
 
+class HistoryItemSummarySchema(BaseModel):
+    """Resumen de un documento Formato 275 almacenado en el historial."""
+
+    id: str
+    filename: str
+    created_at: str
+    apellidos_nombres: str = ""
+    cedula_identidad: str = ""
+    nombre_tramite: str = ""
+    tipo_tramite: str = ""
+    sede_ciudad: str = ""
+    numero_ticket: str = ""
+    fecha_ticket: str = ""
+    caso: str = ""
+    estatus: str = ""
+    size_bytes: int = 0
+    storage_backend: HistoryBackendType = "local"
+
+
+class HistoryItemDetailSchema(HistoryItemSummarySchema):
+    """Detalle completo de un documento del historial, incluyendo los campos usados."""
+
+    fields: dict[str, str] = Field(default_factory=dict)
+
+
+class HistorySearchResponseSchema(BaseModel):
+    """Resultado de búsqueda o listado del historial de documentos generados."""
+
+    query: str
+    total_matches: int
+    storage_backend: HistoryBackendType
+    items: list[HistoryItemSummarySchema]
+
+
 class HealthResponseSchema(BaseModel):
     """Estado de salud del backend, base de datos y plantilla Word."""
 
@@ -97,3 +132,5 @@ class HealthResponseSchema(BaseModel):
     mapped_variables: list[str] = Field(default_factory=list)
     unmapped_template_variables: list[str] = Field(default_factory=list)
     unused_mapping_variables: list[str] = Field(default_factory=list)
+    history_backend: HistoryBackendType = "local"
+    history_repo: str = ""

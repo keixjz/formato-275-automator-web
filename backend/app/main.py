@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import logging
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -18,19 +20,23 @@ from .schemas import (
     FieldMetadataSchema,
     GenerateDocumentRequest,
     HealthResponseSchema,
+    HistoryItemDetailSchema,
+    HistorySearchResponseSchema,
     SearchResponseSchema,
     StudentRecordSchema,
     TramiteProfileSchema,
     ValidationRulesSchema,
 )
 from .services.docx_service import DocxGeneratorService
+from .services.history_service import HistoryStoreProtocol, build_history_store
 
+logger = logging.getLogger(__name__)
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 app = FastAPI(
     title="Automatización Documental — Formato 275",
-    version="1.0.0",
-    description="Búsqueda de alumnos, validación operativa y generación de Word (.docx) Formato 275.",
+    version="1.1.0",
+    description="Generación de Word (.docx) Formato 275 e historial persistente en GitHub.",
 )
 
 app.add_middleware(
@@ -39,7 +45,14 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Generated-Filename", "Content-Disposition"],
+    expose_headers=[
+        "X-Generated-Filename",
+        "Content-Disposition",
+        "X-History-Saved",
+        "X-History-Id",
+        "X-History-Backend",
+        "X-History-Error",
+    ],
 )
 
 
@@ -68,13 +81,28 @@ def get_docx_service(
     )
 
 
+def get_history_store(settings: Settings = Depends(get_settings)) -> HistoryStoreProtocol:
+    return build_history_store(settings)
+
+
+def _docx_download_headers(filename: str, extra: dict[str, str] | None = None) -> dict[str, str]:
+    encoded_filename = quote(filename)
+    headers = {
+        "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{encoded_filename}",
+        "X-Generated-Filename": filename,
+    }
+    if extra:
+        headers.update(extra)
+    return headers
+
+
 @app.get("/api/health", response_model=HealthResponseSchema)
 def health_check(
     settings: Settings = Depends(get_settings),
     db: Session | None = Depends(get_db),
     docx_service: DocxGeneratorService = Depends(get_docx_service),
 ) -> HealthResponseSchema:
-    """Verifica conexión a base de datos/archivo, plantilla 275 y coherencia de variables."""
+    """Verifica conexión a datos, plantilla 275, variables y backend de historial."""
     db_ok, db_err = check_data_source_health(settings, db)
     inspection = docx_service.inspect_template()
     is_ok = db_ok and inspection.template_exists
@@ -88,6 +116,8 @@ def health_check(
         mapped_variables=inspection.mapped_variables,
         unmapped_template_variables=inspection.unmapped_template_variables,
         unused_mapping_variables=inspection.unused_mapping_variables,
+        history_backend=settings.history_backend(),
+        history_repo=settings.github_history_repo if settings.history_backend() == "github" else "local",
     )
 
 
@@ -129,6 +159,73 @@ def list_mapped_fields(
         )
         for f in mapping.fields
     ]
+
+
+@app.get("/api/history", response_model=HistorySearchResponseSchema)
+def list_or_search_history(
+    q: str = Query(default="", description="Texto para filtrar el historial de documentos"),
+    limit: int = Query(default=50, ge=1, le=200),
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
+) -> HistorySearchResponseSchema:
+    """Lista o busca documentos Formato 275 generados previamente."""
+    try:
+        items = history_store.search(query=q, limit=limit)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=503,
+            detail=f"Error al consultar el historial ({history_store.backend_name}): {exc}",
+        ) from exc
+
+    return HistorySearchResponseSchema(
+        query=q,
+        total_matches=len(items),
+        storage_backend=history_store.backend_name,
+        items=items,
+    )
+
+
+@app.get("/api/history/{doc_id}", response_model=HistoryItemDetailSchema)
+def get_history_item(
+    doc_id: str,
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
+) -> HistoryItemDetailSchema:
+    """Obtiene los campos completos de un documento del historial para reutilizarlo."""
+    try:
+        entry = history_store.get_entry(doc_id)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=503,
+            detail=f"Error al consultar el historial: {exc}",
+        ) from exc
+
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Documento no encontrado en el historial.")
+    return entry
+
+
+@app.get("/api/history/{doc_id}/download")
+def download_history_document(
+    doc_id: str,
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
+) -> StreamingResponse:
+    """Descarga nuevamente un archivo .docx ya generado desde el historial."""
+    try:
+        result = history_store.get_document_bytes(doc_id)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=503,
+            detail=f"Error al descargar el documento del historial: {exc}",
+        ) from exc
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Archivo no encontrado en el historial.")
+
+    filename, raw_bytes = result
+    return StreamingResponse(
+        io.BytesIO(raw_bytes),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers=_docx_download_headers(filename),
+    )
 
 
 @app.get("/api/students/search", response_model=SearchResponseSchema)
@@ -188,8 +285,9 @@ def generate_document_275(
     settings: Settings = Depends(get_settings),
     repo: StudentRepositoryProtocol = Depends(get_repository),
     docx_service: DocxGeneratorService = Depends(get_docx_service),
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
 ) -> StreamingResponse:
-    """Valida los campos y genera el archivo .docx del Formato 275 listo para descarga."""
+    """Valida los campos, genera el .docx del Formato 275 y lo guarda en el historial."""
     merged_values: dict[str, str] = {}
 
     if payload.record_id is not None:
@@ -228,16 +326,27 @@ def generate_document_275(
             detail=f"Error al renderizar la plantilla Word 275: {exc}",
         ) from exc
 
+    docx_bytes = docx_stream.getvalue()
     filename = docx_service.build_output_filename(settings.output_filename_pattern, merged_values)
-    encoded_filename = quote(filename)
-    headers = {
-        "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{encoded_filename}",
-        "X-Generated-Filename": filename,
-    }
+
+    history_headers: dict[str, str] = {"X-History-Backend": history_store.backend_name}
+    try:
+        saved = history_store.save_document(
+            filename=filename,
+            content=docx_bytes,
+            fields=merged_values,
+        )
+        history_headers["X-History-Saved"] = "true"
+        history_headers["X-History-Id"] = saved.id
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("No se pudo guardar el documento en el historial: %s", exc)
+        history_headers["X-History-Saved"] = "false"
+        history_headers["X-History-Error"] = quote(str(exc)[:200])
+
     return StreamingResponse(
-        docx_stream,
+        io.BytesIO(docx_bytes),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers=headers,
+        headers=_docx_download_headers(filename, extra=history_headers),
     )
 
 

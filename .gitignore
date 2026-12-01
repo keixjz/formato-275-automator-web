@@ -10,6 +10,8 @@ __pycache__/
 
 # Artefactos generados localmente
 logs/
+data/history/
+generated_history/
 *.pdf
 *.docx.bak
 *.backup_before_official.docx

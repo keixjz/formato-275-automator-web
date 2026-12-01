@@ -38,6 +38,8 @@ def test_client(tmp_path: Path):
         return Settings(
             database_url=f"sqlite:///{db_path.as_posix()}",
             template_path=tpl_path,
+            local_history_dir=tmp_path / "history",
+            github_token="",
         )
 
     app.dependency_overrides[get_db] = override_get_db
@@ -61,6 +63,8 @@ def excel_test_client(tmp_path: Path):
         return Settings(
             database_url=f"excel:///{xlsx_path.as_posix()}",
             template_path=tpl_path,
+            local_history_dir=tmp_path / "history",
+            github_token="",
         )
 
     app.dependency_overrides[get_db] = override_get_db
@@ -317,3 +321,122 @@ def test_official_template_renders_mergefields_dates_and_no_applica() -> None:
     assert "Materia: N/A" in all_xml_text
     assert "Sede: Barquisimeto" in all_xml_text
     assert "Keiler Rojas" in full_text
+
+
+def test_history_saves_searches_and_redownloads_generated_docx(test_client: TestClient) -> None:
+    payload = {
+        "apellidos_nombres": "Pérez Gómez Luis Alberto",
+        "cedula_identidad": "V-25123456",
+        "numero_telefonico": "0412-0001122",
+        "nombre_tramite": "Reparacion",
+        "grupo_actual": "G-101",
+        "grupo_destino": "G-101-R",
+        "sede_ciudad": "Caracas",
+        "materia": "Física I",
+        "instructor": "Prof. Marcos Díaz",
+        "fecha_emision": "2026-11-30",
+        "planificador_responsable": "Daiberson Segura",
+        "dto_responsable": "Coordinación",
+        "responsable": "Emilio Torrealba",
+        "fecha_tentativa": "2026-12-05",
+        "caso": "Reparacion",
+        "pedido": "PED-9001",
+        "id_registro": "IDEA-9999",
+        "numero_ticket": "TKT-HIST-01",
+        "fecha_ticket": "2026-11-30",
+        "sede_cambio": "N/A",
+        "observaciones": "Prueba de respaldo en historial",
+        "tipo_tramite": "Tramite Tipo II",
+        "notificacion_observaciones": "",
+        "estatus": "Completado",
+    }
+
+    gen = test_client.post(
+        "/api/documents/275/generate",
+        json={"record_id": None, "fields": payload, "allow_incomplete": False},
+    )
+    assert gen.status_code == 200
+    assert gen.headers["X-History-Saved"] == "true"
+    assert gen.headers["X-History-Backend"] == "local"
+    doc_id = gen.headers["X-History-Id"]
+
+    listed = test_client.get("/api/history").json()
+    assert listed["total_matches"] == 1
+    assert listed["items"][0]["id"] == doc_id
+    assert listed["items"][0]["apellidos_nombres"] == "Pérez Gómez Luis Alberto"
+
+    # Búsqueda tolerante sin acentos y por ticket
+    searched = test_client.get("/api/history", params={"q": "Perez TKT-HIST-01"}).json()
+    assert searched["total_matches"] == 1
+    assert searched["items"][0]["id"] == doc_id
+
+    not_found = test_client.get("/api/history", params={"q": "Inexistente999"}).json()
+    assert not_found["total_matches"] == 0
+
+    detail = test_client.get(f"/api/history/{doc_id}")
+    assert detail.status_code == 200
+    assert detail.json()["fields"]["numero_ticket"] == "TKT-HIST-01"
+
+    redownload = test_client.get(f"/api/history/{doc_id}/download")
+    assert redownload.status_code == 200
+    assert redownload.content == gen.content
+
+
+def test_github_history_store_saves_searches_and_downloads() -> None:
+    import base64
+    import json
+    import httpx
+    from backend.app.services.history_service import GitHubHistoryStore
+
+    repo_files: dict[str, tuple[str, bytes]] = {}
+    conflict_once = {"done": False}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path.split("/contents/", 1)[1]
+        if request.method == "GET":
+            if path not in repo_files:
+                return httpx.Response(404, json={"message": "Not Found"})
+            sha, raw = repo_files[path]
+            if request.headers.get("Accept") == "application/vnd.github.raw+json":
+                return httpx.Response(200, content=raw)
+            return httpx.Response(
+                200,
+                json={"sha": sha, "content": base64.b64encode(raw).decode("ascii")},
+            )
+        if request.method == "PUT":
+            body = json.loads(request.content.decode("utf-8"))
+            if path.endswith("index.json") and not conflict_once["done"] and path in repo_files:
+                conflict_once["done"] = True
+                return httpx.Response(409, json={"message": "SHA conflict"})
+            raw = base64.b64decode(body["content"])
+            new_sha = f"sha-{len(repo_files) + 1}"
+            repo_files[path] = (new_sha, raw)
+            return httpx.Response(201, json={"content": {"sha": new_sha}})
+        return httpx.Response(405)
+
+    store = GitHubHistoryStore(
+        token="test-token",
+        repo="keixjz/formato-275-automator",
+        branch="main",
+        base_dir="generated_history",
+        transport=httpx.MockTransport(handler),
+    )
+
+    item1 = store.save_document(
+        filename="Formato_275_Ana.docx",
+        content=b"DOCX-BYTES-1",
+        fields={"apellidos_nombres": "Ana Gómez", "numero_ticket": "101", "sede_ciudad": "Caracas"},
+    )
+    item2 = store.save_document(
+        filename="Formato_275_Luis.docx",
+        content=b"DOCX-BYTES-2",
+        fields={"apellidos_nombres": "Luis Pérez", "numero_ticket": "102", "sede_ciudad": "Valencia"},
+    )
+
+    assert len(store.search("")) == 2
+    found = store.search("Ana 101")
+    assert len(found) == 1
+    assert found[0].id == item1.id
+
+    dl = store.get_document_bytes(item2.id)
+    assert dl == ("Formato_275_Luis.docx", b"DOCX-BYTES-2")
