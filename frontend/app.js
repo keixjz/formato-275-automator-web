@@ -72,6 +72,11 @@ const state = {
 const els = {
   healthBar: document.getElementById("healthBar"),
   systemAlert: document.getElementById("systemAlert"),
+  toggleHistoryBtn: document.getElementById("toggleHistoryBtn"),
+  historyBtnCount: document.getElementById("historyBtnCount"),
+  closeHistoryBtn: document.getElementById("closeHistoryBtn"),
+  historySection: document.getElementById("historySection"),
+  previewSection: document.getElementById("previewSection"),
   historySearchForm: document.getElementById("historySearchForm"),
   historySearchInput: document.getElementById("historySearchInput"),
   historySearchBtn: document.getElementById("historySearchBtn"),
@@ -289,6 +294,9 @@ async function loadHistory(query = "") {
 
     state.historyItems = data.items || [];
     els.historyCount.textContent = String(state.historyItems.length);
+    if (!query.trim() && els.historyBtnCount) {
+      els.historyBtnCount.textContent = String(state.historyItems.length);
+    }
     els.historyStorageBadge.className =
       data.storage_backend === "github" ? "pill pill-ok" : "pill";
     els.historyStorageBadge.textContent =
@@ -388,6 +396,7 @@ async function loadHistoryIntoForm(docId) {
 
     renderFieldsForm(state.schemaFields);
     updateValidationUI();
+    closeHistoryView();
     els.previewForm.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch {
     showFeedback("danger", "Error de red", "No se pudo cargar el registro del historial.");
@@ -763,6 +772,30 @@ async function handleGenerateDocx(event) {
     updateValidationUI();
   }
 }
+
+function openHistoryView() {
+  els.historySection.classList.remove("hidden");
+  els.previewSection.classList.add("hidden");
+  els.toggleHistoryBtn.setAttribute("aria-expanded", "true");
+  loadHistory(els.historySearchInput.value);
+  els.historySearchInput.focus();
+}
+
+function closeHistoryView() {
+  els.historySection.classList.add("hidden");
+  els.previewSection.classList.remove("hidden");
+  els.toggleHistoryBtn.setAttribute("aria-expanded", "false");
+}
+
+els.toggleHistoryBtn.addEventListener("click", () => {
+  if (els.historySection.classList.contains("hidden")) {
+    openHistoryView();
+  } else {
+    closeHistoryView();
+  }
+});
+
+els.closeHistoryBtn.addEventListener("click", closeHistoryView);
 
 els.historySearchForm.addEventListener("submit", (event) => {
   event.preventDefault();

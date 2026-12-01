@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Automatización Documental — Formato 275</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261201f" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261201g" />
 </head>
 <body>
   <div class="app-shell">
@@ -13,25 +13,33 @@
         <div class="brand-badge">275</div>
         <div>
           <h1>Generador de Formato 275</h1>
-          <p class="subtitle">Ingresa los datos manualmente para generar el Word (.docx) o busca y descarga documentos en el historial</p>
+          <p class="subtitle">Ingresa los datos para generar y descargar el documento Word (.docx)</p>
         </div>
       </div>
-      <div class="health-bar" id="healthBar" aria-live="polite">
-        <span class="pill pill-neutral">Verificando sistema...</span>
+      <div class="topbar-actions">
+        <div class="health-bar" id="healthBar" aria-live="polite">
+          <span class="pill pill-neutral">Verificando sistema...</span>
+        </div>
+        <button type="button" id="toggleHistoryBtn" class="btn btn-primary btn-history-toggle" aria-expanded="false">
+          Historial (<span id="historyBtnCount">0</span>)
+        </button>
       </div>
     </header>
 
     <div id="systemAlert" class="banner banner-warning hidden" role="alert"></div>
 
     <main class="workspace">
-      <section class="card history-card" aria-label="Historial de documentos generados">
+      <section id="historySection" class="card history-card hidden" aria-label="Historial de documentos generados">
         <div class="section-header history-header">
           <div>
             <span class="eyebrow">Historial y recuperación</span>
             <h2>Documentos generados (<span id="historyCount">0</span>)</h2>
             <p class="section-desc">Si pierdes un Formato 275 ya emitido, búscalo aquí por nombre, cédula, ticket, trámite o sede y descárgalo nuevamente.</p>
           </div>
-          <div id="historyStorageBadge" class="pill">Cargando historial...</div>
+          <div class="history-header-right">
+            <div id="historyStorageBadge" class="pill">Cargando historial...</div>
+            <button type="button" id="closeHistoryBtn" class="btn btn-ghost btn-sm">Volver al formulario</button>
+          </div>
         </div>
 
         <form id="historySearchForm" class="search-form" autocomplete="off">
@@ -98,6 +106,6 @@
     </main>
   </div>
 
-  <script type="module" src="/static/app.js?v=20261201f"></script>
+  <script type="module" src="/static/app.js?v=20261201g"></script>
 </body>
 </html>

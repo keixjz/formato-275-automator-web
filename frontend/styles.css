@@ -93,9 +93,27 @@ body {
   color: var(--text-muted);
 }
 
+.topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .health-bar {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-history-toggle {
+  white-space: nowrap;
+}
+
+.history-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
@@ -571,6 +589,11 @@ body {
   .topbar {
     align-items: flex-start;
     gap: 12px;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .brand h1 {
