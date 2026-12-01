@@ -1,0 +1,706 @@
+{
+  "source": {
+    "table_name": "solicitudes_alumnos",
+    "id_column": "ID",
+    "display_var": "apellidos_nombres",
+    "subtitle_vars": [
+      "cedula_identidad",
+      "nombre_tramite",
+      "grupo_actual",
+      "sede_ciudad",
+      "numero_ticket",
+      "fecha_ticket"
+    ],
+    "search_columns": [
+      "Apellidos y Nombres",
+      "Cedula de indentidad",
+      "Numero de Ticket",
+      "ID",
+      "Caso"
+    ],
+    "order_by": "Fecha del ticket DESC, Apellidos y Nombres ASC"
+  },
+  "validation": {
+    "ambiguous_values": [
+      "PENDIENTE",
+      "POR DEFINIR",
+      "SIN DATO",
+      "DESCONOCIDO",
+      "-",
+      "--",
+      "?"
+    ],
+    "not_applicable_values": [
+      "N/A",
+      "N.A.",
+      "NA",
+      "N-A",
+      "NO APLICA",
+      "NO APLICA.",
+      "NO APLICA "
+    ]
+  },
+  "fields": [
+    {
+      "template_var": "apellidos_nombres",
+      "db_column": "Apellidos y Nombres",
+      "label": "Apellidos y Nombres",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": true,
+      "placeholder": "",
+      "aliases": [
+        "Apellidos_y_Nombres"
+      ]
+    },
+    {
+      "template_var": "cedula_identidad",
+      "db_column": "Cedula de indentidad",
+      "label": "Cedula de indentidad",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": true,
+      "placeholder": "",
+      "aliases": [
+        "Cedula_de_indentidad"
+      ]
+    },
+    {
+      "template_var": "numero_telefonico",
+      "db_column": "Numero Telefonico",
+      "label": "Numero Telefonico",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "placeholder": "",
+      "aliases": [
+        "Numero_Telefonico_"
+      ]
+    },
+    {
+      "template_var": "nombre_tramite",
+      "db_column": "Nombre de Tramite",
+      "label": "Nombre de Tramite",
+      "group": "Campos del Formato 275",
+      "type": "select",
+      "required": true,
+      "options": [
+        "Recuperativo",
+        "Reparacion",
+        "Repitencia",
+        "Practica",
+        "Cambio de grupo",
+        "Retiro Temporal",
+        "Cambio de Sede",
+        "Retiro Definitivo",
+        "Cambio de Turno",
+        "Reingreso",
+        "Transferencia de Pedido",
+        "Reconversion de Pedido",
+        "Constancia",
+        "Cambio de inicio",
+        "Actividad Practica",
+        "Carta de Pasantias"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Nombre_de_Tramite"
+      ]
+    },
+    {
+      "template_var": "grupo_actual",
+      "db_column": "Grupo Actual",
+      "label": "Grupo Actual",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": true,
+      "placeholder": "",
+      "aliases": [
+        "Grupo_Actual_"
+      ]
+    },
+    {
+      "template_var": "grupo_destino",
+      "db_column": "Grupo de (reparacion repitencia cambio reingreso)",
+      "label": "Grupo de (reparacion repitencia cambio reingreso)",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "placeholder": "",
+      "aliases": [
+        "Grupo_de_reparacion_repitencia_cambio_r"
+      ]
+    },
+    {
+      "template_var": "sede_ciudad",
+      "db_column": "Sede (Cuidad)",
+      "label": "Sede (Cuidad)",
+      "group": "Campos del Formato 275",
+      "type": "select",
+      "required": true,
+      "options": [
+        "Barquisimeto",
+        "Maracaibo",
+        "Caracas",
+        "San Cristóbal",
+        "Cumaná",
+        "Margarita",
+        "Valencia"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Sede_Cuidad"
+      ]
+    },
+    {
+      "template_var": "materia",
+      "db_column": "Materia",
+      "label": "Materia",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "options": [
+        "Adoctrinamiento",
+        "Aerodinamica",
+        "Derecho aeronáutico",
+        "Electricidad básica",
+        "Equipos y procedimientos",
+        "Estructura de aeronave",
+        "Extincion de incendios",
+        "Factores Humanos",
+        "Fisica",
+        "Higiene y Medicina",
+        "Ingles",
+        "Instrucción práctica",
+        "Literatura Tecnica",
+        "Matematicas",
+        "Materiales de Aviacion",
+        "Mercancias Peligrosas",
+        "Meteorologia",
+        "Navegacion Visual",
+        "Obligaciones y responsabilidades",
+        "Open Day",
+        "Performance",
+        "Peso y Balance",
+        "Planos de Aeronaves",
+        "Prevac",
+        "Prevencion de Accidentes",
+        "Primeros auxilios",
+        "Procedimientos de Emergencia",
+        "Procedimientos Operacionales",
+        "Radiocomunicaciones",
+        "Seguridad Aérea",
+        "Servicio a bordo",
+        "Sistema Electrico",
+        "Sistema y Equipos de Aeronave",
+        "Unidades de Medida"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Materia"
+      ]
+    },
+    {
+      "template_var": "instructor",
+      "db_column": "Instructor",
+      "label": "Instructor",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "options": [
+        "Aldrin Lozano",
+        "Alejandro Bravo",
+        "Alex Ecenarro",
+        "Alexis Reyna",
+        "Allan Alencar",
+        "Amalia Blanco",
+        "Andruys Hernández",
+        "Antonio White",
+        "Carelis Villasmil",
+        "Carlos González",
+        "Carlos Torres",
+        "Cornelio Santana",
+        "Daniel Gallardo",
+        "Diego Gimenez",
+        "Dulce Palmero",
+        "Elsie Stredell",
+        "Enrique Muñoz",
+        "Eveling Aponte",
+        "Francisco Sira",
+        "Franklin Mendoza",
+        "Freddy Hernandez",
+        "Gorman Oropeza",
+        "Jenny Escalante",
+        "Jhonder Hidalgo",
+        "Jhonathan Lopez",
+        "Jonith Chourio",
+        "Jose Landaeta",
+        "Jose Leonardo Ugarte",
+        "Jose Vasquez",
+        "Juan Castro",
+        "Keila Caraballo",
+        "Ligia Montilla",
+        "Luis Gonzalez",
+        "Luis Rodríguez",
+        "Manuel Rios",
+        "Maria Leon",
+        "Maria Urdaneta",
+        "Marianna Arroyo",
+        "Marianny Finol",
+        "Mauricio Reyna",
+        "Natali Rosales",
+        "Nelson Garcia",
+        "Nestor Marrero",
+        "Pedro Sierra",
+        "Rafael Abarca",
+        "Ricardo Delgado",
+        "Rosendo Soto",
+        "Ruben Marquez",
+        "Saverio Azzarelli",
+        "Valeska Mejia",
+        "Vicmary Garcia",
+        "Vicmary Gimenez",
+        "Wagner Marchena",
+        "Wilfredo Graterol",
+        "Wilhem Cuicas",
+        "Yeny Ramirez"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Instructor__"
+      ]
+    },
+    {
+      "template_var": "fecha_emision",
+      "db_column": "Fecha De Emision",
+      "label": "Fecha De Emision",
+      "group": "Campos del Formato 275",
+      "type": "date",
+      "format": "date_long_es",
+      "required": false,
+      "placeholder": "DD/MM/AAAA",
+      "aliases": [
+        "Fecha_De_Emision"
+      ]
+    },
+    {
+      "template_var": "planificador_responsable",
+      "db_column": "Planificador Responsable",
+      "label": "Planificador Responsable",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "options": [
+        "Andrea Chacín",
+        "Camila Gimenez",
+        "Carlos Torres",
+        "Daiberson Segura",
+        "Daniel Amaro",
+        "Daniela Sanchez",
+        "Darianny Gallardo",
+        "Derek Mendoza",
+        "Eduardo Rodríguez",
+        "Emanuel Suarez",
+        "Estefany Rivero",
+        "Frederick Castillo",
+        "Irianneth Leon",
+        "Jesus Gonzalez",
+        "Jesus Rodriguez",
+        "Jose Fabian Colina",
+        "Keiler Rojas",
+        "Kelvin Paredes",
+        "Luisana Contreras",
+        "Manuel Luna",
+        "Melany Torrealba",
+        "Mileidys Escalona",
+        "Olmar Zerpa",
+        "Rodolfo Loyo",
+        "Valentina Valera",
+        "Valery Espinoza",
+        "Victor Colmenarez",
+        "Victoria Mejias"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Planificador_Responsable"
+      ]
+    },
+    {
+      "template_var": "dto_responsable",
+      "db_column": "Dto responsable",
+      "label": "Dto responsable",
+      "group": "Campos del Formato 275",
+      "type": "select",
+      "required": false,
+      "options": [
+        "Coordinación",
+        "Administración",
+        "Estudiante"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Dto_responsable"
+      ]
+    },
+    {
+      "template_var": "responsable",
+      "db_column": "Responsable",
+      "label": "Responsable",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "options": [
+        "Camila Gimenez",
+        "Daiberson Segura",
+        "Dubraska Freitez",
+        "Edimar Silva",
+        "Edwin Morillo",
+        "Emilio Torrealba",
+        "Frederick Castillo",
+        "Jesus Rodriguez",
+        "Keiler Rojas",
+        "Luisana Contreras",
+        "Manuel Luna",
+        "Maria Aranguren",
+        "Mariangel Rujano",
+        "Marianna Avila",
+        "Marleidys Castillo",
+        "Olivar Lastenia",
+        "Olmar Zerpa",
+        "Samir Rodriguez",
+        "Yimberli Rangel",
+        "Yusely Blanco"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Responsable"
+      ]
+    },
+    {
+      "template_var": "fecha_tentativa",
+      "db_column": "Fecha Tentativa (evauacion o inicio )",
+      "label": "Fecha Tentativa (evauacion o inicio )",
+      "group": "Campos del Formato 275",
+      "type": "date",
+      "format": "date_long_es",
+      "required": false,
+      "placeholder": "DD/MM/AAAA",
+      "aliases": [
+        "Fecha_Tentativa_evauacion_o_inicio_"
+      ]
+    },
+    {
+      "template_var": "caso",
+      "db_column": "Caso",
+      "label": "Caso",
+      "group": "Campos del Formato 275",
+      "type": "select",
+      "required": false,
+      "options": [
+        "Recuperativo",
+        "Reparacion",
+        "Repitencia",
+        "Practica",
+        "Cambio de grupo",
+        "Retiro Temporal",
+        "Cambio de Sede",
+        "Retiro Definitivo",
+        "Cambio de Turno",
+        "Reingreso",
+        "Transferencia de Pedido",
+        "Reconversion de Pedido",
+        "Constancia",
+        "Cambio de inicio",
+        "Actividad Practica",
+        "Carta de Pasantias"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Caso"
+      ]
+    },
+    {
+      "template_var": "pedido",
+      "db_column": "Pedido",
+      "label": "Pedido",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "placeholder": "",
+      "aliases": [
+        "Pedido"
+      ]
+    },
+    {
+      "template_var": "id_registro",
+      "db_column": "ID",
+      "label": "ID",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": false,
+      "placeholder": "",
+      "aliases": [
+        "ID"
+      ]
+    },
+    {
+      "template_var": "numero_ticket",
+      "db_column": "Numero de Ticket",
+      "label": "Numero de Ticket",
+      "group": "Campos del Formato 275",
+      "type": "text",
+      "required": true,
+      "placeholder": "",
+      "aliases": [
+        "Numero_de_Ticket"
+      ]
+    },
+    {
+      "template_var": "fecha_ticket",
+      "db_column": "Fecha del ticket",
+      "label": "Fecha del ticket",
+      "group": "Campos del Formato 275",
+      "type": "date",
+      "format": "date_long_es",
+      "required": true,
+      "placeholder": "DD/MM/AAAA",
+      "aliases": [
+        "Fecha_del_ticket"
+      ]
+    },
+    {
+      "template_var": "sede_cambio",
+      "db_column": "Sede de Cambio",
+      "label": "Sede de Cambio",
+      "group": "Campos del Formato 275",
+      "type": "select",
+      "required": false,
+      "check_ambiguous": false,
+      "options": [
+        "N/A",
+        "Barquisimeto",
+        "Maracaibo",
+        "Caracas",
+        "San Cristóbal",
+        "Cumaná",
+        "Margarita",
+        "Valencia"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Sede_de_Cambio"
+      ]
+    },
+    {
+      "template_var": "observaciones",
+      "db_column": "Observaciones",
+      "label": "Observaciones",
+      "group": "Campos del Formato 275",
+      "type": "textarea",
+      "required": false,
+      "default": "",
+      "placeholder": "",
+      "aliases": [
+        "Observaciones"
+      ]
+    },
+    {
+      "template_var": "tipo_tramite",
+      "db_column": "Tipo de Tramite",
+      "label": "Tipo de Tramite",
+      "group": "Campos del Formato 275",
+      "type": "select",
+      "required": true,
+      "options": [
+        "Tramite Tipo I",
+        "Tramite Tipo II",
+        "Tramite Tipo III"
+      ],
+      "placeholder": "",
+      "aliases": [
+        "Tipo_de_Tramite"
+      ]
+    },
+    {
+      "template_var": "notificacion_observaciones",
+      "db_column": "Notificacion (observaciones)",
+      "label": "Notificacion (observaciones)",
+      "group": "Campos del Formato 275",
+      "type": "textarea",
+      "required": false,
+      "default": "",
+      "placeholder": ""
+    },
+    {
+      "template_var": "estatus",
+      "db_column": "Estatus",
+      "label": "Estatus",
+      "group": "Campos del Formato 275",
+      "type": "select",
+      "required": false,
+      "check_ambiguous": false,
+      "options": [
+        "En proceso",
+        "En espera de hora",
+        "Notificación enviada",
+        "En espera de respuesta",
+        "Completado"
+      ],
+      "placeholder": ""
+    }
+  ],
+  "tramite_profiles": {
+    "Recuperativo": {
+      "not_applicable": [
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
+    },
+    "Reparacion": {
+      "not_applicable": [
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
+    },
+    "Repitencia": {
+      "not_applicable": [
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
+    },
+    "Practica": {
+      "not_applicable": [
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
+    },
+    "Reingreso": {
+      "not_applicable": [
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
+    },
+    "Actividad Practica": {
+      "not_applicable": [
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
+    },
+    "Cambio de grupo": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Para cambio de grupo se usa el Grupo destino; materia, instructor, fecha tentativa y sede de cambio van en N/A."
+    },
+    "Retiro Temporal": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino"
+      ],
+      "copy_from": {
+        "sede_cambio": "sede_ciudad"
+      },
+      "note": "Retiro: materia, instructor, fecha tentativa y grupo van en N/A; Sede se toma de la sede del alumno."
+    },
+    "Retiro Definitivo": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino"
+      ],
+      "copy_from": {
+        "sede_cambio": "sede_ciudad"
+      },
+      "note": "Retiro: materia, instructor, fecha tentativa y grupo van en N/A; Sede se toma de la sede del alumno."
+    },
+    "Cambio de Sede": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino"
+      ],
+      "copy_from": {},
+      "note": "Para cambio de sede se llena Sede de Cambio con la sede destino; el resto va en N/A."
+    },
+    "Cambio de Turno": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino",
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+    },
+    "Transferencia de Pedido": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino",
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+    },
+    "Reconversion de Pedido": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino",
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+    },
+    "Constancia": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino",
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+    },
+    "Cambio de inicio": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino",
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+    },
+    "Carta de Pasantias": {
+      "not_applicable": [
+        "materia",
+        "instructor",
+        "fecha_tentativa",
+        "grupo_destino",
+        "sede_cambio"
+      ],
+      "copy_from": {},
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+    }
+  }
+}

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Automatización Documental — Formato 275</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">275</div>
+        <div>
+          <h1>Generador de Formato 275</h1>
+          <p class="subtitle">Busca un alumno para autocompletar o ingresa los datos directamente para generar el Word (.docx)</p>
+        </div>
+      </div>
+      <div class="health-bar" id="healthBar" aria-live="polite">
+        <span class="pill pill-neutral">Verificando sistema...</span>
+      </div>
+    </header>
+
+    <div id="systemAlert" class="banner banner-warning hidden" role="alert"></div>
+
+    <main class="workspace">
+      <section class="card search-card">
+        <form id="searchForm" class="search-form" autocomplete="off">
+          <label for="searchInput" class="sr-only">Nombre del alumno, cédula, ticket o ID</label>
+          <div class="search-input-wrap">
+            <input
+              id="searchInput"
+              type="search"
+              placeholder="Buscar alumno por apellidos y nombres, cédula, ticket, caso o ID..."
+              autofocus
+              required
+            />
+            <button type="submit" id="searchBtn" class="btn btn-primary">Buscar alumno</button>
+            <button type="button" id="clearBtn" class="btn btn-ghost">Limpiar todo</button>
+          </div>
+        </form>
+        <p class="search-hint">
+          Opcional: busca un alumno (ej. <code>Ana Sofia</code>, <code>Maria Fernanda</code> o <code>Carlos Eduardo</code>) para cargar sus datos automáticamente, o llena el formulario de abajo manualmente.
+        </p>
+      </section>
+
+      <section id="feedbackSection" class="hidden"></section>
+
+      <section id="disambiguationSection" class="card hidden" aria-label="Resultados múltiples">
+        <div class="section-header">
+          <div>
+            <h2>Coincidencias encontradas (<span id="matchesCount">0</span>)</h2>
+            <p class="section-desc">Se encontraron múltiples registros o posibles homónimos. Selecciona el alumno correcto para cargar sus datos.</p>
+          </div>
+        </div>
+        <div id="matchesList" class="matches-list"></div>
+      </section>
+
+      <section id="previewSection" class="card" aria-label="Datos para generar el Formato 275">
+        <div class="section-header preview-header">
+          <div>
+            <span class="eyebrow" id="previewEyebrow">Llenado manual o autocompletado</span>
+            <h2 id="previewTitle">Datos para generar el Formato 275</h2>
+            <p id="previewSubtitle" class="section-desc">Completa o revisa los campos y presiona «Generar y descargar Formato 275 (.docx)».</p>
+          </div>
+          <div id="validationSummaryBadge" class="pill">Modo manual</div>
+        </div>
+
+        <div id="validationBanner" class="banner hidden" role="status"></div>
+
+        <form id="previewForm" class="preview-form" novalidate>
+          <div id="fieldsContainer" class="fields-groups"></div>
+
+          <div id="incompleteConfirmBox" class="confirm-box hidden">
+            <label class="checkbox-label">
+              <input type="checkbox" id="allowIncompleteCheckbox" />
+              <span>Confirmo que revisé las alertas y deseo generar el Formato 275 aunque existan campos faltantes o ambiguos.</span>
+            </label>
+          </div>
+
+          <footer class="preview-actions">
+            <div class="action-meta">
+              <span id="recordMetaText">Origen: ingreso manual directo</span>
+            </div>
+            <div class="action-buttons">
+              <button type="button" id="resetValuesBtn" class="btn btn-ghost hidden">Restaurar datos del alumno</button>
+              <button type="button" id="clearFieldsBtn" class="btn btn-ghost">Vaciar campos</button>
+              <button type="submit" id="generateBtn" class="btn btn-success">
+                Generar y descargar Formato 275 (.docx)
+              </button>
+            </div>
+          </footer>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/static/app.js?v=20261201d"></script>
+</body>
+</html>

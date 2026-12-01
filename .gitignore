@@ -1,0 +1,21 @@
+# Entorno y secretos
+.env
+.venv/
+*.log
+
+# Python / pytest
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Artefactos generados localmente
+logs/
+*.pdf
+*.docx.bak
+*.backup_before_official.docx
+
+# Sistema operativo / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,23 @@
+# Backend web y validación
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-dotenv==1.0.1
+
+# Base de datos (agnóstico al motor SQL) y soporte Excel (.xlsx)
+SQLAlchemy==2.0.36
+openpyxl==3.1.5
+
+# Automatización Word (.docx) preservando formato
+docxtpl==0.19.1
+python-docx==1.1.2
+
+# Pruebas
+pytest==8.3.4
+httpx==0.28.1
+
+# Drivers opcionales según tu base de datos (descomenta el que necesites):
+# psycopg[binary]==3.2.3   # PostgreSQL
+# pymysql==1.1.1           # MySQL / MariaDB
+# pyodbc==5.2.0            # Microsoft SQL Server
