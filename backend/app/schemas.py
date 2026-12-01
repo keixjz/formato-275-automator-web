@@ -118,6 +118,7 @@ class HistorySearchResponseSchema(BaseModel):
     query: str
     total_matches: int
     storage_backend: HistoryBackendType
+    retention_days: int = 40
     items: list[HistoryItemSummarySchema]
 
 
@@ -135,5 +136,6 @@ class HealthResponseSchema(BaseModel):
     unused_mapping_variables: list[str] = Field(default_factory=list)
     history_backend: HistoryBackendType = "local"
     history_repo: str = ""
+    history_retention_days: int = 40
     sheets_sync_enabled: bool = False
     sheets_target_sheet_name: str = ""

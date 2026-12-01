@@ -82,6 +82,7 @@ const els = {
   historySearchBtn: document.getElementById("historySearchBtn"),
   historyRefreshBtn: document.getElementById("historyRefreshBtn"),
   historyCount: document.getElementById("historyCount"),
+  historyRetentionNote: document.getElementById("historyRetentionNote"),
   historyStorageBadge: document.getElementById("historyStorageBadge"),
   historyStatusBanner: document.getElementById("historyStatusBanner"),
   historyList: document.getElementById("historyList"),
@@ -296,6 +297,9 @@ async function loadHistory(query = "") {
     els.historyCount.textContent = String(state.historyItems.length);
     if (!query.trim() && els.historyBtnCount) {
       els.historyBtnCount.textContent = String(state.historyItems.length);
+    }
+    if (els.historyRetentionNote && data.retention_days > 0) {
+      els.historyRetentionNote.textContent = `Los documentos se conservan automáticamente por ${data.retention_days} días y luego se eliminan para liberar espacio.`;
     }
     els.historyStorageBadge.className =
       data.storage_backend === "github" ? "pill pill-ok" : "pill";

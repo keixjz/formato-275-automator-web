@@ -28,6 +28,8 @@ services:
         value: history
       - key: GITHUB_HISTORY_DIR
         value: generated_history
+      - key: HISTORY_RETENTION_DAYS
+        value: "40"
       - key: GITHUB_TOKEN
         sync: false
       - key: SHEETS_SPREADSHEET_ID

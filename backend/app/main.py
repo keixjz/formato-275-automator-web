@@ -130,6 +130,7 @@ def health_check(
         unused_mapping_variables=inspection.unused_mapping_variables,
         history_backend=settings.history_backend(),
         history_repo=settings.github_history_repo if settings.history_backend() == "github" else "local",
+        history_retention_days=settings.history_retention_days,
         sheets_sync_enabled=sheets_sync.enabled,
         sheets_target_sheet_name=settings.sheets_target_sheet_name,
     )
@@ -179,9 +180,10 @@ def list_mapped_fields(
 def list_or_search_history(
     q: str = Query(default="", description="Texto para filtrar el historial de documentos"),
     limit: int = Query(default=50, ge=1, le=200),
+    settings: Settings = Depends(get_settings),
     history_store: HistoryStoreProtocol = Depends(get_history_store),
 ) -> HistorySearchResponseSchema:
-    """Lista o busca documentos Formato 275 generados previamente."""
+    """Lista o busca documentos Formato 275 generados previamente (purgando vencidos >40 días)."""
     try:
         items = history_store.search(query=q, limit=limit)
     except Exception as exc:  # noqa: BLE001
@@ -194,8 +196,29 @@ def list_or_search_history(
         query=q,
         total_matches=len(items),
         storage_backend=history_store.backend_name,
+        retention_days=settings.history_retention_days,
         items=items,
     )
+
+
+@app.post("/api/history/cleanup")
+def cleanup_expired_history(
+    settings: Settings = Depends(get_settings),
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
+) -> dict[str, int | str]:
+    """Elimina manualmente documentos con más de history_retention_days días."""
+    try:
+        purged = history_store.purge_expired()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=503,
+            detail=f"Error al depurar el historial: {exc}",
+        ) from exc
+    return {
+        "purged_count": purged,
+        "retention_days": settings.history_retention_days,
+        "storage_backend": history_store.backend_name,
+    }
 
 
 @app.get("/api/history/{doc_id}", response_model=HistoryItemDetailSchema)

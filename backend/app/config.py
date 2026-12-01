@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     github_history_branch: str = "history"
     github_history_dir: str = "generated_history"
     local_history_dir: Path = BASE_DIR / "data" / "history"
+    history_retention_days: int = 40
 
     # Sincronización automática hacia Google Sheets (Service Account API v4 o Webhook Apps Script)
     sheets_spreadsheet_id: str = "1pU55248LRa9igDzhTQxnaJycN6tBLZ-ElErWWLliR1U"

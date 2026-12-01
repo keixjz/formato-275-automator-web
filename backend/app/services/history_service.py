@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import quote
@@ -16,9 +16,11 @@ from ..config import Settings
 from ..database import normalize_text
 from ..schemas import HistoryBackendType, HistoryItemDetailSchema, HistoryItemSummarySchema
 
+DEFAULT_RETENTION_DAYS = 40
+
 
 class HistoryStoreProtocol(Protocol):
-    """Contrato común para guardar, buscar y descargar documentos del historial."""
+    """Contrato común para guardar, buscar, depurar y descargar documentos del historial."""
 
     backend_name: HistoryBackendType
 
@@ -34,6 +36,42 @@ class HistoryStoreProtocol(Protocol):
     def get_entry(self, doc_id: str) -> HistoryItemDetailSchema | None: ...
 
     def get_document_bytes(self, doc_id: str) -> tuple[str, bytes] | None: ...
+
+    def purge_expired(self) -> int: ...
+
+
+def _parse_created_at(raw_ts: str) -> datetime | None:
+    cleaned = (raw_ts or "").strip()
+    if not cleaned:
+        return None
+    if cleaned.endswith("Z"):
+        cleaned = cleaned[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(cleaned)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _split_expired_entries(
+    entries: list[dict[str, Any]],
+    retention_days: int,
+    now: datetime | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Separa registros vigentes de los que superaron retention_days."""
+    if retention_days <= 0:
+        return list(entries), []
+
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=retention_days)
+    kept: list[dict[str, Any]] = []
+    expired: list[dict[str, Any]] = []
+    for entry in entries:
+        created_dt = _parse_created_at(str(entry.get("created_at", "")))
+        if created_dt is not None and created_dt < cutoff:
+            expired.append(entry)
+        else:
+            kept.append(entry)
+    return kept, expired
 
 
 def _build_entry_record(
@@ -138,14 +176,15 @@ def _new_doc_id() -> str:
 
 
 class LocalHistoryStore:
-    """Almacén local en disco (usado en desarrollo cuando GITHUB_TOKEN no está configurado)."""
+    """Almacén local en disco con purga automática tras retention_days días."""
 
     backend_name: HistoryBackendType = "local"
 
-    def __init__(self, base_dir: Path) -> None:
+    def __init__(self, base_dir: Path, retention_days: int = DEFAULT_RETENTION_DAYS) -> None:
         self.base_dir = base_dir
         self.docs_dir = base_dir / "docs"
         self.index_path = base_dir / "index.json"
+        self.retention_days = retention_days
 
     def _read_index(self) -> list[dict[str, Any]]:
         if not self.index_path.exists():
@@ -162,6 +201,27 @@ class LocalHistoryStore:
             json.dumps(entries, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
+
+    def _delete_local_files(self, expired: list[dict[str, Any]]) -> None:
+        for entry in expired:
+            rel_path = str(entry.get("doc_path", ""))
+            if not rel_path:
+                continue
+            target = (self.base_dir / rel_path).resolve()
+            if target.exists() and target.is_file():
+                target.unlink()
+            parent = target.parent
+            if parent != self.docs_dir.resolve() and parent.exists() and not any(parent.iterdir()):
+                parent.rmdir()
+
+    def purge_expired(self) -> int:
+        entries = self._read_index()
+        kept, expired = _split_expired_entries(entries, self.retention_days)
+        if not expired:
+            return 0
+        self._delete_local_files(expired)
+        self._write_index(kept)
+        return len(expired)
 
     def save_document(
         self,
@@ -183,22 +243,35 @@ class LocalHistoryStore:
             doc_path=rel_path,
             storage_backend="local",
         )
-        entries = self._read_index()
-        entries.insert(0, entry)
-        self._write_index(entries)
+        kept, expired = _split_expired_entries(self._read_index(), self.retention_days)
+        if expired:
+            self._delete_local_files(expired)
+        self._write_index([entry, *kept])
         return _to_summary(entry, "local")
 
     def search(self, query: str = "", limit: int = 50) -> list[HistoryItemSummarySchema]:
-        return _filter_entries(self._read_index(), query=query, limit=limit, default_backend="local")
+        kept, expired = _split_expired_entries(self._read_index(), self.retention_days)
+        if expired:
+            self._delete_local_files(expired)
+            self._write_index(kept)
+        return _filter_entries(kept, query=query, limit=limit, default_backend="local")
 
     def get_entry(self, doc_id: str) -> HistoryItemDetailSchema | None:
-        for entry in self._read_index():
+        kept, expired = _split_expired_entries(self._read_index(), self.retention_days)
+        if expired:
+            self._delete_local_files(expired)
+            self._write_index(kept)
+        for entry in kept:
             if str(entry.get("id")) == str(doc_id):
                 return _to_detail(entry, "local")
         return None
 
     def get_document_bytes(self, doc_id: str) -> tuple[str, bytes] | None:
-        for entry in self._read_index():
+        kept, expired = _split_expired_entries(self._read_index(), self.retention_days)
+        if expired:
+            self._delete_local_files(expired)
+            self._write_index(kept)
+        for entry in kept:
             if str(entry.get("id")) == str(doc_id):
                 rel_path = str(entry.get("doc_path", ""))
                 file_path = (self.base_dir / rel_path).resolve()
@@ -209,7 +282,7 @@ class LocalHistoryStore:
 
 
 class GitHubHistoryStore:
-    """Almacén persistente en repositorio privado de GitHub vía Contents API."""
+    """Almacén persistente en GitHub privado con limpieza automática tras retention_days días."""
 
     backend_name: HistoryBackendType = "github"
 
@@ -217,14 +290,16 @@ class GitHubHistoryStore:
         self,
         token: str,
         repo: str,
-        branch: str = "main",
+        branch: str = "history",
         base_dir: str = "generated_history",
+        retention_days: int = DEFAULT_RETENTION_DAYS,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.token = token.strip()
         self.repo = repo.strip().strip("/")
-        self.branch = branch.strip() or "main"
+        self.branch = branch.strip() or "history"
         self.base_dir = base_dir.strip("/") or "generated_history"
+        self.retention_days = retention_days
         self.transport = transport
 
     def _client(self) -> httpx.Client:
@@ -272,6 +347,73 @@ class GitHubHistoryStore:
             body["sha"] = sha
         return client.put(self._contents_url(repo_path), json=body)
 
+    def _delete_github_files(self, client: httpx.Client, expired: list[dict[str, Any]]) -> None:
+        for entry in expired:
+            doc_repo_path = str(entry.get("doc_path", "")).strip("/")
+            if not doc_repo_path:
+                continue
+            get_resp = client.get(self._contents_url(doc_repo_path), params={"ref": self.branch})
+            if get_resp.status_code == 404:
+                continue
+            get_resp.raise_for_status()
+            file_sha = get_resp.json().get("sha")
+            if not file_sha:
+                continue
+            del_resp = client.request(
+                "DELETE",
+                self._contents_url(doc_repo_path),
+                json={
+                    "message": f"chore(history): purgar {entry.get('filename', doc_repo_path)} (>{self.retention_days} días)",
+                    "sha": file_sha,
+                    "branch": self.branch,
+                },
+            )
+            if del_resp.status_code != 404:
+                del_resp.raise_for_status()
+
+    def _update_index_without_expired(
+        self,
+        client: httpx.Client,
+        new_entry: dict[str, Any] | None = None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        index_repo_path = f"{self.base_dir}/index.json"
+        purged_total = 0
+
+        for _attempt in range(3):
+            entries, sha = self._read_index(client)
+            kept, expired = _split_expired_entries(entries, self.retention_days)
+            if expired:
+                self._delete_github_files(client, expired)
+                purged_total += len(expired)
+
+            if new_entry is None and not expired:
+                return kept, 0
+
+            updated_entries = [new_entry, *kept] if new_entry is not None else kept
+            index_bytes = json.dumps(updated_entries, ensure_ascii=False, indent=2).encode("utf-8")
+            put_idx = self._put_file(
+                client,
+                repo_path=index_repo_path,
+                raw_bytes=index_bytes,
+                message=(
+                    f"chore(history): indexar {new_entry['filename']} ({new_entry['id']})"
+                    if new_entry is not None
+                    else f"chore(history): limpiar {len(expired)} registro(s) >{self.retention_days} días"
+                ),
+                sha=sha,
+            )
+            if put_idx.status_code in (409, 422):
+                continue
+            put_idx.raise_for_status()
+            return updated_entries, purged_total
+
+        raise RuntimeError("Conflicto al actualizar el índice de historial en GitHub.")
+
+    def purge_expired(self) -> int:
+        with self._client() as client:
+            _, purged = self._update_index_without_expired(client, new_entry=None)
+        return purged
+
     def save_document(
         self,
         filename: str,
@@ -280,7 +422,6 @@ class GitHubHistoryStore:
     ) -> HistoryItemSummarySchema:
         doc_id = _new_doc_id()
         doc_repo_path = f"{self.base_dir}/docs/{doc_id}/{filename}"
-        index_repo_path = f"{self.base_dir}/index.json"
 
         entry = _build_entry_record(
             doc_id=doc_id,
@@ -299,43 +440,27 @@ class GitHubHistoryStore:
                 message=f"chore(history): guardar {filename} ({doc_id})",
             )
             put_doc.raise_for_status()
+            self._update_index_without_expired(client, new_entry=entry)
 
-            # Actualiza index.json con reintento ante conflicto optimista (HTTP 409/422)
-            for _attempt in range(3):
-                entries, sha = self._read_index(client)
-                updated_entries = [entry, *entries]
-                index_bytes = json.dumps(updated_entries, ensure_ascii=False, indent=2).encode("utf-8")
-                put_idx = self._put_file(
-                    client,
-                    repo_path=index_repo_path,
-                    raw_bytes=index_bytes,
-                    message=f"chore(history): indexar {filename} ({doc_id})",
-                    sha=sha,
-                )
-                if put_idx.status_code in (409, 422):
-                    continue
-                put_idx.raise_for_status()
-                return _to_summary(entry, "github")
-
-            raise RuntimeError("Conflicto al actualizar el índice de historial en GitHub.")
+        return _to_summary(entry, "github")
 
     def search(self, query: str = "", limit: int = 50) -> list[HistoryItemSummarySchema]:
         with self._client() as client:
-            entries, _ = self._read_index(client)
-        return _filter_entries(entries, query=query, limit=limit, default_backend="github")
+            kept, _ = self._update_index_without_expired(client, new_entry=None)
+        return _filter_entries(kept, query=query, limit=limit, default_backend="github")
 
     def get_entry(self, doc_id: str) -> HistoryItemDetailSchema | None:
         with self._client() as client:
-            entries, _ = self._read_index(client)
-        for entry in entries:
+            kept, _ = self._update_index_without_expired(client, new_entry=None)
+        for entry in kept:
             if str(entry.get("id")) == str(doc_id):
                 return _to_detail(entry, "github")
         return None
 
     def get_document_bytes(self, doc_id: str) -> tuple[str, bytes] | None:
         with self._client() as client:
-            entries, _ = self._read_index(client)
-            target = next((e for e in entries if str(e.get("id")) == str(doc_id)), None)
+            kept, _ = self._update_index_without_expired(client, new_entry=None)
+            target = next((e for e in kept if str(e.get("id")) == str(doc_id)), None)
             if target is None:
                 return None
 
@@ -359,5 +484,9 @@ def build_history_store(settings: Settings) -> HistoryStoreProtocol:
             repo=settings.github_history_repo,
             branch=settings.github_history_branch,
             base_dir=settings.github_history_dir,
+            retention_days=settings.history_retention_days,
         )
-    return LocalHistoryStore(base_dir=settings.resolve_path(settings.local_history_dir))
+    return LocalHistoryStore(
+        base_dir=settings.resolve_path(settings.local_history_dir),
+        retention_days=settings.history_retention_days,
+    )

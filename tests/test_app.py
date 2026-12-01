@@ -625,3 +625,72 @@ def test_google_sheets_service_account_finds_next_row_and_preserves_prefilled_id
     assert ranges["'Tramites - T-I-2026'!S2603"] == "8001"
     # El ID prellenado IDEA-RT-8255 se preserva cuando id_registro se deja vacío
     assert "'Tramites - T-I-2026'!R2603" not in ranges
+
+
+def test_history_auto_purges_documents_older_than_40_days(tmp_path: Path) -> None:
+    import base64
+    import json
+    from datetime import datetime, timedelta, timezone
+    import httpx
+    from backend.app.services.history_service import GitHubHistoryStore, LocalHistoryStore
+
+    # 1. LocalHistoryStore: borra archivos y entradas > 40 días
+    local_store = LocalHistoryStore(base_dir=tmp_path / "hist_local", retention_days=40)
+    old_item = local_store.save_document("Viejo.docx", b"OLD", {"apellidos_nombres": "Alumno Viejo"})
+    fresh_item = local_store.save_document("Nuevo.docx", b"NEW", {"apellidos_nombres": "Alumno Nuevo"})
+
+    entries = local_store._read_index()
+    old_ts = (datetime.now(timezone.utc) - timedelta(days=41)).isoformat()
+    for e in entries:
+        if e["id"] == old_item.id:
+            e["created_at"] = old_ts
+    local_store._write_index(entries)
+
+    remaining = local_store.search("")
+    assert [r.id for r in remaining] == [fresh_item.id]
+    assert not (tmp_path / "hist_local" / "docs" / old_item.id / "Viejo.docx").exists()
+    assert (tmp_path / "hist_local" / "docs" / fresh_item.id / "Nuevo.docx").exists()
+
+    # 2. GitHubHistoryStore: ejecuta DELETE /contents/... sobre documentos > 40 días
+    repo_files: dict[str, tuple[str, bytes]] = {}
+    deleted_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path.split("/contents/", 1)[1]
+        if request.method == "GET":
+            if path not in repo_files:
+                return httpx.Response(404, json={"message": "Not Found"})
+            sha, raw = repo_files[path]
+            return httpx.Response(200, json={"sha": sha, "content": base64.b64encode(raw).decode("ascii")})
+        if request.method == "PUT":
+            body = json.loads(request.content.decode("utf-8"))
+            raw = base64.b64decode(body["content"])
+            new_sha = f"sha-{len(repo_files) + 1}"
+            repo_files[path] = (new_sha, raw)
+            return httpx.Response(201, json={"content": {"sha": new_sha}})
+        if request.method == "DELETE":
+            deleted_paths.append(path)
+            repo_files.pop(path, None)
+            return httpx.Response(200, json={"commit": {"sha": "del-sha"}})
+        return httpx.Response(405)
+
+    gh_store = GitHubHistoryStore(
+        token="tok",
+        repo="keixjz/formato-275-automator",
+        branch="history",
+        base_dir="generated_history",
+        retention_days=40,
+        transport=httpx.MockTransport(handler),
+    )
+    gh_old = gh_store.save_document("ViejoGH.docx", b"OLD-GH", {"apellidos_nombres": "Viejo GH"})
+    # Envejece la entrada en el índice mockeado
+    idx_sha, idx_raw = repo_files["generated_history/index.json"]
+    idx_data = json.loads(idx_raw.decode("utf-8"))
+    idx_data[0]["created_at"] = old_ts
+    repo_files["generated_history/index.json"] = (idx_sha, json.dumps(idx_data).encode("utf-8"))
+
+    # Al guardar uno nuevo o buscar, debe purgar el viejo vía DELETE
+    gh_new = gh_store.save_document("NuevoGH.docx", b"NEW-GH", {"apellidos_nombres": "Nuevo GH"})
+    current = gh_store.search("")
+    assert [c.id for c in current] == [gh_new.id]
+    assert f"generated_history/docs/{gh_old.id}/ViejoGH.docx" in deleted_paths
