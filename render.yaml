@@ -25,7 +25,7 @@ services:
       - key: GITHUB_HISTORY_REPO
         value: keixjz/formato-275-automator
       - key: GITHUB_HISTORY_BRANCH
-        value: main
+        value: history
       - key: GITHUB_HISTORY_DIR
         value: generated_history
       - key: GITHUB_TOKEN

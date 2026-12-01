@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # Historial de documentos generados (GitHub privado en producción, local como respaldo)
     github_token: str = ""
     github_history_repo: str = "keixjz/formato-275-automator"
-    github_history_branch: str = "main"
+    github_history_branch: str = "history"
     github_history_dir: str = "generated_history"
     local_history_dir: Path = BASE_DIR / "data" / "history"
 
