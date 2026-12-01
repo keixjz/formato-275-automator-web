@@ -90,6 +90,9 @@ const els = {
   fieldsContainer: document.getElementById("fieldsContainer"),
   incompleteConfirmBox: document.getElementById("incompleteConfirmBox"),
   allowIncompleteCheckbox: document.getElementById("allowIncompleteCheckbox"),
+  syncToSheetsBox: document.getElementById("syncToSheetsBox"),
+  syncToSheetsCheckbox: document.getElementById("syncToSheetsCheckbox"),
+  sheetsTargetLabel: document.getElementById("sheetsTargetLabel"),
   recordMetaText: document.getElementById("recordMetaText"),
   clearFieldsBtn: document.getElementById("clearFieldsBtn"),
   generateBtn: document.getElementById("generateBtn")
@@ -152,7 +155,18 @@ async function loadHealth() {
       ? '<span class="pill pill-ok">Historial: GitHub privado</span>'
       : '<span class="pill pill-neutral">Historial: Local</span>';
 
-    els.healthBar.innerHTML = `${tplPill}${histPill}`;
+    const sheetsPill = data.sheets_sync_enabled
+      ? '<span class="pill pill-ok">Google Sheets: Conectado</span>'
+      : "";
+
+    els.healthBar.innerHTML = `${tplPill}${histPill}${sheetsPill}`;
+
+    if (data.sheets_sync_enabled && els.syncToSheetsBox) {
+      els.syncToSheetsBox.classList.remove("hidden");
+      if (els.sheetsTargetLabel && data.sheets_target_sheet_name) {
+        els.sheetsTargetLabel.textContent = data.sheets_target_sheet_name;
+      }
+    }
 
     const alerts = [];
     if (!data.template_exists) {
@@ -683,7 +697,8 @@ async function handleGenerateDocx(event) {
       body: JSON.stringify({
         record_id: null,
         fields: state.editedValues,
-        allow_incomplete: Boolean(els.allowIncompleteCheckbox.checked)
+        allow_incomplete: Boolean(els.allowIncompleteCheckbox.checked),
+        sync_to_sheets: els.syncToSheetsCheckbox ? Boolean(els.syncToSheetsCheckbox.checked) : true
       })
     });
 
@@ -701,6 +716,9 @@ async function handleGenerateDocx(event) {
     const historySaved = res.headers.get("X-History-Saved") === "true";
     const historyBackend = res.headers.get("X-History-Backend") || "local";
     const historyError = res.headers.get("X-History-Error");
+    const sheetsSynced = res.headers.get("X-Sheets-Synced");
+    const sheetsRow = res.headers.get("X-Sheets-Row");
+    const sheetsError = res.headers.get("X-Sheets-Error");
 
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -711,20 +729,31 @@ async function handleGenerateDocx(event) {
     link.remove();
     URL.revokeObjectURL(url);
 
+    const extraNotes = [];
+    if (sheetsSynced === "true") {
+      extraNotes.push(
+        sheetsRow ? `y agregado a Google Sheets (fila ${sheetsRow})` : "y agregado a Google Sheets"
+      );
+    } else if (sheetsSynced === "false" && sheetsError) {
+      extraNotes.push(`(aviso Sheets: ${decodeURIComponent(sheetsError)})`);
+    }
+
     if (historySaved) {
       const targetLabel = historyBackend === "github" ? "GitHub privado" : "almacén local";
+      const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
       showFeedback(
         "ok",
         "Formato 275 generado y guardado",
-        `Se descargó "${filename}" y quedó respaldado en el historial (${targetLabel}).`
+        `Se descargó "${filename}", quedó respaldado en el historial (${targetLabel})${sheetsText}.`
       );
       await loadHistory(els.historySearchInput.value);
     } else {
       const reason = historyError ? decodeURIComponent(historyError) : "error desconocido";
+      const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
       showFeedback(
         "warning",
         "Documento descargado (sin respaldo en historial)",
-        `Se descargó "${filename}", pero no pudo guardarse en el historial: ${reason}`
+        `Se descargó "${filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
       );
     }
   } catch {

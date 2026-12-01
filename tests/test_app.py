@@ -440,3 +440,88 @@ def test_github_history_store_saves_searches_and_downloads() -> None:
 
     dl = store.get_document_bytes(item2.id)
     assert dl == ("Formato_275_Luis.docx", b"DOCX-BYTES-2")
+
+
+def test_google_sheets_sync_formats_columns_follows_redirects_and_integrates_generate(
+    test_client: TestClient,
+) -> None:
+    import json
+    import httpx
+    from backend.app.config import load_field_mapping
+    from backend.app.main import get_sheets_sync_service
+    from backend.app.services.sheets_sync_service import GoogleSheetsSyncService
+
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/macros/s/demo/exec" and request.method == "POST":
+            captured.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(
+                302,
+                headers={"Location": "https://script.googleusercontent.com/macros/echo?lib=1"},
+            )
+        if request.url.host == "script.googleusercontent.com":
+            return httpx.Response(
+                200,
+                json={"ok": True, "row": 2603, "sheet": "Tramites - T-I-2026"},
+            )
+        return httpx.Response(404)
+
+    sync_service = GoogleSheetsSyncService(
+        webhook_url="https://script.google.com/macros/s/demo/exec",
+        mapping=load_field_mapping(),
+        webhook_secret="mi-secreto",
+        sheet_gid="886131582",
+        sheet_name="Tramites - T-I-2026",
+        transport=httpx.MockTransport(handler),
+    )
+
+    app.dependency_overrides[get_sheets_sync_service] = lambda: sync_service
+    try:
+        health = test_client.get("/api/health").json()
+        assert health["sheets_sync_enabled"] is True
+        assert health["sheets_target_sheet_name"] == "Tramites - T-I-2026"
+
+        payload = {
+            "apellidos_nombres": "Castillo Betinez Bárbara Isabel",
+            "cedula_identidad": "33064225",
+            "numero_telefonico": "4122694027",
+            "nombre_tramite": "Reparacion",
+            "grupo_actual": "TDC-94-S-ABCD-BRM",
+            "grupo_destino": "TDC-94-S-ABCD-BRM",
+            "sede_ciudad": "Barquisimeto",
+            "materia": "Derecho aeronáutico",
+            "instructor": "Carlos Torres",
+            "fecha_emision": "2026-12-01",
+            "planificador_responsable": "Kelvin Paredes",
+            "dto_responsable": "Coordinación",
+            "responsable": "Camila Gimenez",
+            "fecha_tentativa": "2026-12-14",
+            "caso": "Reparacion",
+            "pedido": "831729",
+            "id_registro": "IDEA-RT-8255",
+            "numero_ticket": "7812",
+            "fecha_ticket": "2026-11-28",
+            "sede_cambio": "N/A",
+            "observaciones": "Prueba automática hacia Google Sheets",
+            "tipo_tramite": "Tramite Tipo II",
+            "notificacion_observaciones": "",
+            "estatus": "Completado",
+        }
+        res = test_client.post(
+            "/api/documents/275/generate",
+            json={"record_id": None, "fields": payload, "allow_incomplete": False, "sync_to_sheets": True},
+        )
+        assert res.status_code == 200
+        assert res.headers["X-Sheets-Synced"] == "true"
+        assert res.headers["X-Sheets-Row"] == "2603"
+        assert len(captured) == 1
+        sent = captured[0]
+        assert sent["secret"] == "mi-secreto"
+        assert sent["sheet_gid"] == "886131582"
+        assert sent["columns"]["Apellidos y Nombres"] == "Castillo Betinez Bárbara Isabel"
+        assert sent["columns"]["Fecha De Emision"] == "Diciembre 1, 2026"
+        assert sent["columns"]["Fecha del ticket"] == "Noviembre 28, 2026"
+        assert sent["columns"]["Sede de Cambio"] == "N/A"
+    finally:
+        app.dependency_overrides.pop(get_sheets_sync_service, None)

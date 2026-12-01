@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     github_history_dir: str = "generated_history"
     local_history_dir: Path = BASE_DIR / "data" / "history"
 
+    # Sincronización automática hacia Google Sheets (Apps Script Webhook)
+    sheets_webhook_url: str = ""
+    sheets_webhook_secret: str = ""
+    sheets_target_gid: str = "886131582"
+    sheets_target_sheet_name: str = "Tramites - T-I-2026"
+
     def history_backend(self) -> Literal["github", "local"]:
         """Retorna 'github' si hay token configurado, o 'local' en caso contrario."""
         return "github" if self.github_token.strip() else "local"

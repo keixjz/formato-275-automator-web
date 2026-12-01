@@ -84,6 +84,7 @@ class GenerateDocumentRequest(BaseModel):
     record_id: str | None = None
     fields: dict[str, str] = Field(default_factory=dict)
     allow_incomplete: bool = False
+    sync_to_sheets: bool = True
 
 
 class HistoryItemSummarySchema(BaseModel):
@@ -134,3 +135,5 @@ class HealthResponseSchema(BaseModel):
     unused_mapping_variables: list[str] = Field(default_factory=list)
     history_backend: HistoryBackendType = "local"
     history_repo: str = ""
+    sheets_sync_enabled: bool = False
+    sheets_target_sheet_name: str = ""

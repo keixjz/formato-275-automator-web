@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Automatización Documental — Formato 275</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261201e" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261201f" />
 </head>
 <body>
   <div class="app-shell">
@@ -75,6 +75,13 @@
             </label>
           </div>
 
+          <div id="syncToSheetsBox" class="sheets-sync-box hidden">
+            <label class="checkbox-label">
+              <input type="checkbox" id="syncToSheetsCheckbox" checked />
+              <span>Registrar automáticamente este trámite en la primera fila disponible de Google Sheets (<strong id="sheetsTargetLabel">Tramites - T-I-2026</strong>).</span>
+            </label>
+          </div>
+
           <footer class="preview-actions">
             <div class="action-meta">
               <span id="recordMetaText">Origen: ingreso manual directo</span>
@@ -91,6 +98,6 @@
     </main>
   </div>
 
-  <script type="module" src="/static/app.js?v=20261201e"></script>
+  <script type="module" src="/static/app.js?v=20261201f"></script>
 </body>
 </html>
