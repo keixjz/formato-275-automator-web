@@ -8,6 +8,8 @@ python-dotenv==1.0.1
 # Base de datos (agnóstico al motor SQL) y soporte Excel (.xlsx)
 SQLAlchemy==2.0.36
 openpyxl==3.1.5
+google-auth==2.36.0
+requests==2.32.3
 
 # Automatización Word (.docx) preservando formato
 docxtpl==0.19.1

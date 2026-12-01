@@ -2,6 +2,8 @@
 .env
 .venv/
 *.log
+*service-account*.json
+credentials.json
 
 # Python / pytest
 __pycache__/

@@ -525,3 +525,103 @@ def test_google_sheets_sync_formats_columns_follows_redirects_and_integrates_gen
         assert sent["columns"]["Sede de Cambio"] == "N/A"
     finally:
         app.dependency_overrides.pop(get_sheets_sync_service, None)
+
+
+def test_google_sheets_service_account_finds_next_row_and_preserves_prefilled_id() -> None:
+    import json
+    import httpx
+    from backend.app.config import load_field_mapping
+    from backend.app.services.sheets_sync_service import GoogleSheetsServiceAccountService
+
+    batch_updates: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if request.method == "GET" and path == "/v4/spreadsheets/SPREADSHEET123":
+            return httpx.Response(
+                200,
+                json={
+                    "sheets": [
+                        {"properties": {"sheetId": 1290658677, "title": "Tramites", "gridProperties": {"rowCount": 900}}},
+                        {"properties": {"sheetId": 886131582, "title": "Tramites - T-I-2026", "gridProperties": {"rowCount": 3591}}},
+                    ]
+                },
+            )
+        if request.method == "GET" and "!A1:AZ1" in path:
+            return httpx.Response(
+                200,
+                json={
+                    "values": [[
+                        "",
+                        "Apellidos y Nombres",
+                        "Cedula de indentidad",
+                        "Numero Telefonico ",
+                        "Nombre de Tramite",
+                        "Grupo Actual ",
+                        "Grupo de (reparacion repitencia cambio reingreso)",
+                        "Sede (Cuidad)",
+                        "Materia",
+                        "Instructor  ",
+                        "Fecha De Emision",
+                        "Planificador Responsable",
+                        "Dto responsable",
+                        "Responsable",
+                        "Fecha Tentativa (evauacion o inicio )",
+                        "Caso",
+                        "Pedido",
+                        "ID",
+                        "Numero de Ticket",
+                        "Fecha del ticket",
+                        "Sede de Cambio",
+                        "Observaciones",
+                        "Tipo de Tramite",
+                        "Notificacion (observaciones)",
+                        "Estatus",
+                    ]]
+                },
+            )
+        if request.method == "GET" and "!B:B" in path:
+            rows = [["Apellidos y Nombres"]] + [[""] for _ in range(2600)] + [["Bárbara Isabel Castillo Betinez"]]
+            return httpx.Response(200, json={"values": rows})
+        if request.method == "GET" and "!R2603" in path:
+            return httpx.Response(200, json={"values": [["IDEA-RT-8255"]]})
+        if request.method == "POST" and path.endswith("/values:batchUpdate"):
+            batch_updates.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(200, json={"totalUpdatedCells": 23})
+        return httpx.Response(404)
+
+    service = GoogleSheetsServiceAccountService(
+        service_account_info={"client_email": "bot@test.iam.gserviceaccount.com"},
+        spreadsheet_id="SPREADSHEET123",
+        mapping=load_field_mapping(),
+        sheet_gid="886131582",
+        sheet_name="Tramites - T-I-2026",
+        transport=httpx.MockTransport(handler),
+        token_provider=lambda: "fake-oauth-token",
+    )
+
+    res = service.append_record(
+        {
+            "apellidos_nombres": "Nuevo Alumno Prueba",
+            "cedula_identidad": "V-31000111",
+            "nombre_tramite": "Reparacion",
+            "grupo_actual": "TDC-95-CCS",
+            "sede_ciudad": "Caracas",
+            "fecha_emision": "2026-12-01",
+            "id_registro": "",
+            "numero_ticket": "8001",
+            "fecha_ticket": "2026-12-01",
+            "tipo_tramite": "Tramite Tipo II",
+        }
+    )
+
+    assert res.synced is True
+    assert res.row == 2603
+    assert res.sheet == "Tramites - T-I-2026"
+    assert len(batch_updates) == 1
+    ranges = {item["range"]: item["values"][0][0] for item in batch_updates[0]["data"]}
+    assert ranges["'Tramites - T-I-2026'!B2603"] == "Nuevo Alumno Prueba"
+    assert ranges["'Tramites - T-I-2026'!K2603"] == "Diciembre 1, 2026"
+    assert ranges["'Tramites - T-I-2026'!S2603"] == "8001"
+    # El ID prellenado IDEA-RT-8255 se preserva cuando id_registro se deja vacío
+    assert "'Tramites - T-I-2026'!R2603" not in ranges

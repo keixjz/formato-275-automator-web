@@ -30,10 +30,14 @@ services:
         value: generated_history
       - key: GITHUB_TOKEN
         sync: false
+      - key: SHEETS_SPREADSHEET_ID
+        value: 1pU55248LRa9igDzhTQxnaJycN6tBLZ-ElErWWLliR1U
       - key: SHEETS_TARGET_GID
         value: "886131582"
       - key: SHEETS_TARGET_SHEET_NAME
         value: Tramites - T-I-2026
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: SHEETS_WEBHOOK_URL
         sync: false
       - key: SHEETS_WEBHOOK_SECRET

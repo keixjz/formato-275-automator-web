@@ -29,7 +29,7 @@ from .schemas import (
 )
 from .services.docx_service import DocxGeneratorService
 from .services.history_service import HistoryStoreProtocol, build_history_store
-from .services.sheets_sync_service import GoogleSheetsSyncService, build_sheets_sync_service
+from .services.sheets_sync_service import SheetsSyncProtocol, build_sheets_sync_service
 
 logger = logging.getLogger(__name__)
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -92,7 +92,7 @@ def get_history_store(settings: Settings = Depends(get_settings)) -> HistoryStor
 def get_sheets_sync_service(
     settings: Settings = Depends(get_settings),
     mapping: FieldMappingConfig = Depends(get_mapping),
-) -> GoogleSheetsSyncService:
+) -> SheetsSyncProtocol:
     return build_sheets_sync_service(settings=settings, mapping=mapping)
 
 
@@ -112,7 +112,7 @@ def health_check(
     settings: Settings = Depends(get_settings),
     db: Session | None = Depends(get_db),
     docx_service: DocxGeneratorService = Depends(get_docx_service),
-    sheets_sync: GoogleSheetsSyncService = Depends(get_sheets_sync_service),
+    sheets_sync: SheetsSyncProtocol = Depends(get_sheets_sync_service),
 ) -> HealthResponseSchema:
     """Verifica conexión a datos, plantilla 275, variables, historial y Google Sheets."""
     db_ok, db_err = check_data_source_health(settings, db)
@@ -300,7 +300,7 @@ def generate_document_275(
     repo: StudentRepositoryProtocol = Depends(get_repository),
     docx_service: DocxGeneratorService = Depends(get_docx_service),
     history_store: HistoryStoreProtocol = Depends(get_history_store),
-    sheets_sync: GoogleSheetsSyncService = Depends(get_sheets_sync_service),
+    sheets_sync: SheetsSyncProtocol = Depends(get_sheets_sync_service),
 ) -> StreamingResponse:
     """Valida los campos, genera el .docx del Formato 275 y lo guarda en el historial."""
     merged_values: dict[str, str] = {}
