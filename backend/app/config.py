@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     app_host: str = "127.0.0.1"
     app_port: int = 8000
     max_search_results: int = 25
+    app_version: str = ""  # si vacío, se usa RENDER_GIT_COMMIT o "dev"
 
     # Historial de documentos generados (GitHub privado en producción, local como respaldo)
     github_token: str = ""
@@ -84,6 +85,14 @@ class Settings(BaseSettings):
                 raw = raw[len(prefix):]
                 break
         return self.resolve_path(Path(raw))
+
+    def effective_app_version(self) -> str:
+        """Versión para cache-busting/detección de updates. Prioriza APP_VERSION, luego RENDER_GIT_COMMIT."""
+        import os
+        explicit = self.app_version.strip()
+        if explicit:
+            return explicit
+        return os.getenv("RENDER_GIT_COMMIT", "").strip() or "dev"
 
 
 class SourceConfig(BaseModel):

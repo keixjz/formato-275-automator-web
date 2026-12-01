@@ -139,3 +139,4 @@ class HealthResponseSchema(BaseModel):
     history_retention_days: int = 40
     sheets_sync_enabled: bool = False
     sheets_target_sheet_name: str = ""
+    app_version: str = "dev"

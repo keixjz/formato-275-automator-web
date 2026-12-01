@@ -3,29 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="app-version" content="__APP_VERSION__" />
   <title>Automatización Documental — Formato 275</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261201g" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=__APP_VERSION__" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
+  <header class="navbar">
+    <div class="navbar-inner">
       <div class="brand">
-        <div class="brand-badge">275</div>
+        <div class="brand-badge" aria-hidden="true">275</div>
         <div>
           <h1>Generador de Formato 275</h1>
-          <p class="subtitle">Ingresa los datos para generar y descargar el documento Word (.docx)</p>
+          <p class="subtitle">Emisión de constancias Word (.docx), respaldo en GitHub y registro automático en Sheets</p>
         </div>
       </div>
+
       <div class="topbar-actions">
         <div class="health-bar" id="healthBar" aria-live="polite">
-          <span class="pill pill-neutral">Verificando sistema...</span>
+          <span class="status-chip chip-neutral">Verificando sistema...</span>
         </div>
-        <button type="button" id="toggleHistoryBtn" class="btn btn-primary btn-history-toggle" aria-expanded="false">
-          Historial (<span id="historyBtnCount">0</span>)
+        <button type="button" id="toggleHistoryBtn" class="btn btn-nav-history" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Historial</span>
+          <span id="historyBtnCount" class="count-pill">0</span>
         </button>
       </div>
-    </header>
+    </div>
+  </header>
 
+  <div class="app-shell">
     <div id="systemAlert" class="banner banner-warning hidden" role="alert"></div>
 
     <main class="workspace">
@@ -34,23 +43,32 @@
           <div>
             <span class="eyebrow">Historial y recuperación</span>
             <h2>Documentos generados (<span id="historyCount">0</span>)</h2>
-            <p class="section-desc">Si pierdes un Formato 275 ya emitido, búscalo aquí por nombre, cédula, ticket, trámite o sede y descárgalo nuevamente. <span id="historyRetentionNote">Los documentos se conservan durante 40 días y luego se eliminan automáticamente para liberar espacio.</span></p>
+            <p class="section-desc">
+              Si pierdes un Formato 275 ya emitido, búscalo por nombre, cédula, ticket, trámite o sede y descárgalo nuevamente.
+              <span id="historyRetentionNote">Los documentos se conservan automáticamente durante 40 días para liberar espacio.</span>
+            </p>
           </div>
           <div class="history-header-right">
             <div id="historyStorageBadge" class="pill">Cargando historial...</div>
-            <button type="button" id="closeHistoryBtn" class="btn btn-ghost btn-sm">Volver al formulario</button>
+            <button type="button" id="closeHistoryBtn" class="btn btn-ghost btn-sm">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+              Volver al formulario
+            </button>
           </div>
         </div>
 
         <form id="historySearchForm" class="search-form" autocomplete="off">
           <label for="historySearchInput" class="sr-only">Buscar en el historial de documentos</label>
           <div class="search-input-wrap">
-            <input
-              id="historySearchInput"
-              type="search"
-              placeholder="Buscar en el historial por nombre, cédula, ticket, trámite o sede..."
-            />
-            <button type="submit" id="historySearchBtn" class="btn btn-primary">Buscar en historial</button>
+            <div class="input-icon-wrap">
+              <svg class="input-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input
+                id="historySearchInput"
+                type="search"
+                placeholder="Buscar por nombre, cédula, ticket, trámite o sede..."
+              />
+            </div>
+            <button type="submit" id="historySearchBtn" class="btn btn-primary">Buscar</button>
             <button type="button" id="historyRefreshBtn" class="btn btn-ghost">Ver todos</button>
           </div>
         </form>
@@ -61,14 +79,29 @@
 
       <section id="feedbackSection" class="hidden"></section>
 
-      <section id="previewSection" class="card" aria-label="Datos para generar el Formato 275">
+      <section id="previewSection" class="card form-card" aria-label="Datos para generar el Formato 275">
         <div class="section-header preview-header">
           <div>
             <span class="eyebrow" id="previewEyebrow">Ingreso manual de datos</span>
             <h2 id="previewTitle">Datos para generar el Formato 275</h2>
-            <p id="previewSubtitle" class="section-desc">Completa los campos y presiona «Generar y descargar Formato 275 (.docx)». Cada documento se guardará automáticamente en el historial.</p>
+            <p id="previewSubtitle" class="section-desc">Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.</p>
           </div>
-          <div id="validationSummaryBadge" class="pill">Modo manual</div>
+          <div class="preview-header-tools">
+            <button type="button" id="toggleVarTagsBtn" class="btn btn-ghost btn-xs" aria-pressed="false" title="Mostrar u ocultar nombres técnicos de plantilla">
+              &lt;/&gt; Etiquetas Word
+            </button>
+            <div id="validationSummaryBadge" class="pill">Modo manual</div>
+          </div>
+        </div>
+
+        <div class="progress-strip" id="progressStrip">
+          <div class="progress-meta">
+            <span id="progressLabel">Campos obligatorios completados: <strong>0 / 8</strong></span>
+            <span id="progressPercent" class="progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
         </div>
 
         <div id="validationBanner" class="banner hidden" role="status"></div>
@@ -90,13 +123,14 @@
             </label>
           </div>
 
-          <footer class="preview-actions">
+          <footer class="preview-actions sticky-actions">
             <div class="action-meta">
               <span id="recordMetaText">Origen: ingreso manual directo</span>
             </div>
             <div class="action-buttons">
               <button type="button" id="clearFieldsBtn" class="btn btn-ghost">Vaciar campos</button>
               <button type="submit" id="generateBtn" class="btn btn-success">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Generar y descargar Formato 275 (.docx)
               </button>
             </div>
@@ -106,6 +140,6 @@
     </main>
   </div>
 
-  <script type="module" src="/static/app.js?v=20261201g"></script>
+  <script type="module" src="/static/app.js?v=__APP_VERSION__"></script>
 </body>
 </html>

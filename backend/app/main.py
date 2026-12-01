@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -133,6 +133,7 @@ def health_check(
         history_retention_days=settings.history_retention_days,
         sheets_sync_enabled=sheets_sync.enabled,
         sheets_target_sheet_name=settings.sheets_target_sheet_name,
+        app_version=settings.effective_app_version(),
     )
 
 
@@ -404,8 +405,12 @@ if FRONTEND_DIR.exists():
 
 
 @app.get("/", include_in_schema=False)
-def serve_index() -> FileResponse:
+def serve_index(settings: Settings = Depends(get_settings)) -> HTMLResponse:
     index_path = FRONTEND_DIR / "index.html"
     if not index_path.exists():
         raise HTTPException(status_code=404, detail="Frontend no encontrado.")
-    return FileResponse(str(index_path))
+    html = index_path.read_text(encoding="utf-8")
+    # Inyectar version de app para cache-busting automático y detección de updates en vivo.
+    version = settings.effective_app_version()
+    html = html.replace("__APP_VERSION__", version)
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"})

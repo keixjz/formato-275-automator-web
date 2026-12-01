@@ -278,7 +278,7 @@
       "type": "date",
       "format": "date_long_es",
       "required": false,
-      "placeholder": "DD/MM/AAAA",
+      "placeholder": "",
       "aliases": [
         "Fecha_De_Emision"
       ]
@@ -384,7 +384,7 @@
       "type": "date",
       "format": "date_long_es",
       "required": false,
-      "placeholder": "DD/MM/AAAA",
+      "placeholder": "",
       "aliases": [
         "Fecha_Tentativa_evauacion_o_inicio_"
       ]
@@ -463,7 +463,7 @@
       "type": "date",
       "format": "date_long_es",
       "required": true,
-      "placeholder": "DD/MM/AAAA",
+      "placeholder": "",
       "aliases": [
         "Fecha_del_ticket"
       ]

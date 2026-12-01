@@ -19,6 +19,9 @@ const DEFAULT_NOT_APPLICABLE_VALUES = [
   "NO APLICA."
 ];
 
+const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content?.trim() || "dev";
+let _updateReloadScheduled = false;
+
 function toUpperSet(values) {
   return new Set((values || []).map((v) => String(v).trim().toUpperCase()).filter(Boolean));
 }
@@ -90,6 +93,10 @@ const els = {
   previewEyebrow: document.getElementById("previewEyebrow"),
   previewTitle: document.getElementById("previewTitle"),
   previewSubtitle: document.getElementById("previewSubtitle"),
+  toggleVarTagsBtn: document.getElementById("toggleVarTagsBtn"),
+  progressLabel: document.getElementById("progressLabel"),
+  progressPercent: document.getElementById("progressPercent"),
+  progressFill: document.getElementById("progressFill"),
   validationSummaryBadge: document.getElementById("validationSummaryBadge"),
   validationBanner: document.getElementById("validationBanner"),
   previewForm: document.getElementById("previewForm"),
@@ -110,12 +117,12 @@ function setFieldValue(key, value) {
   const wrap = els.fieldsContainer.querySelector(`[data-field-key="${key}"]`);
   if (!wrap) return;
   const select = wrap.querySelector("select");
-  const input = wrap.querySelector("input, textarea");
+  const input = wrap.querySelector("input:not(.date-picker-native), textarea");
   if (select) {
     if (next && ![...select.options].some((o) => o.value === next)) {
       const legacyOpt = document.createElement("option");
       legacyOpt.value = next;
-      legacyOpt.textContent = `${next} (actual)`;
+      legacyOpt.textContent = next;
       select.appendChild(legacyOpt);
     }
     select.value = next;
@@ -150,19 +157,28 @@ function applyTramiteProfile(tramite) {
 
 async function loadHealth() {
   try {
-    const res = await fetch("/api/health");
+    const res = await fetch("/api/health", { cache: "no-store" });
     const data = await res.json();
 
+    // Detección de actualización en vivo: si la versión del backend cambió, recargar automáticamente.
+    const remoteVersion = String(data.app_version || "").trim();
+    if (remoteVersion && APP_VERSION !== "dev" && remoteVersion !== APP_VERSION && !_updateReloadScheduled) {
+      _updateReloadScheduled = true;
+      showFeedback("ok", "Actualización disponible", "Se detectó una nueva versión. Actualizando la página...");
+      setTimeout(() => window.location.reload(), 1200);
+      return;
+    }
+
     const tplPill = data.template_exists
-      ? '<span class="pill pill-ok">Plantilla 275 lista</span>'
-      : '<span class="pill pill-danger">Falta plantilla 275</span>';
+      ? '<span class="status-chip chip-ok">Plantilla 275</span>'
+      : '<span class="status-chip chip-danger">Falta plantilla</span>';
 
     const histPill = data.history_backend === "github"
-      ? '<span class="pill pill-ok">Historial: GitHub privado</span>'
-      : '<span class="pill pill-neutral">Historial: Local</span>';
+      ? '<span class="status-chip chip-ok">GitHub privado</span>'
+      : '<span class="status-chip">Historial local</span>';
 
     const sheetsPill = data.sheets_sync_enabled
-      ? '<span class="pill pill-ok">Google Sheets: Conectado</span>'
+      ? '<span class="status-chip chip-ok">Google Sheets</span>'
       : "";
 
     els.healthBar.innerHTML = `${tplPill}${histPill}${sheetsPill}`;
@@ -191,7 +207,7 @@ async function loadHealth() {
       els.systemAlert.classList.add("hidden");
     }
   } catch {
-    els.healthBar.innerHTML = '<span class="pill pill-danger">Backend sin conexión</span>';
+    els.healthBar.innerHTML = '<span class="status-chip chip-danger">Sin conexión</span>';
   }
 }
 
@@ -247,7 +263,7 @@ function enterManualMode() {
   els.previewEyebrow.textContent = "Ingreso manual de datos";
   els.previewTitle.textContent = "Datos para generar el Formato 275";
   els.previewSubtitle.textContent =
-    "Completa los campos y presiona «Generar y descargar Formato 275 (.docx)». Cada documento se guardará automáticamente en el historial.";
+    "Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.";
   els.recordMetaText.textContent = "Origen: ingreso manual directo";
 
   renderFieldsForm(state.schemaFields);
@@ -321,7 +337,7 @@ function renderHistoryList(items, query) {
   if (!items.length) {
     els.historyList.innerHTML = query
       ? `<div class="history-empty">No se encontraron documentos en el historial para <strong>"${escapeHtml(query)}"</strong>.</div>`
-      : '<div class="history-empty">Aún no hay documentos generados en el historial. Llena el formulario de abajo para emitir el primero.</div>';
+      : '<div class="history-empty">Aún no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
     return;
   }
 
@@ -430,13 +446,13 @@ function createSelectControl(field) {
   if (currentVal && !options.includes(currentVal)) {
     const legacyOpt = document.createElement("option");
     legacyOpt.value = currentVal;
-    legacyOpt.textContent = `${currentVal} (actual)`;
+    legacyOpt.textContent = currentVal;
     select.appendChild(legacyOpt);
   }
 
   const customOpt = document.createElement("option");
   customOpt.value = "__CUSTOM__";
-  customOpt.textContent = "Otro (escribir manualmente)...";
+  customOpt.textContent = "Otro...";
   select.appendChild(customOpt);
 
   select.value = currentVal;
@@ -490,11 +506,62 @@ function createSelectControl(field) {
     select.classList.remove("hidden");
     select.value = "";
     state.editedValues[field.key] = "";
-    if (state.validationActive) updateValidationUI();
+    updateValidationUI();
   });
 
   container.append(select, customWrap);
   return container;
+}
+
+function createDateControl(field) {
+  const wrap = document.createElement("div");
+  wrap.className = "date-input-wrap";
+
+  const textInput = document.createElement("input");
+  textInput.id = `field_${field.key}`;
+  textInput.name = field.key;
+  textInput.type = "text";
+  textInput.value = state.editedValues[field.key] ?? "";
+  textInput.placeholder = "";
+
+  const nativePicker = document.createElement("input");
+  nativePicker.type = "date";
+  nativePicker.className = "date-picker-native";
+  nativePicker.tabIndex = -1;
+  nativePicker.setAttribute("aria-hidden", "true");
+
+  const pickerBtn = document.createElement("button");
+  pickerBtn.type = "button";
+  pickerBtn.className = "date-picker-btn";
+  pickerBtn.title = "Elegir fecha en calendario";
+  pickerBtn.setAttribute("aria-label", `Elegir fecha para ${field.label}`);
+  pickerBtn.innerHTML =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+
+  pickerBtn.addEventListener("click", () => {
+    if (typeof nativePicker.showPicker === "function") {
+      nativePicker.showPicker();
+    } else {
+      nativePicker.click();
+    }
+  });
+
+  nativePicker.addEventListener("change", () => {
+    if (!nativePicker.value) return;
+    const [yyyy, mm, dd] = nativePicker.value.split("-");
+    const formatted = `${dd}/${mm}/${yyyy}`;
+    textInput.value = formatted;
+    state.editedValues[field.key] = formatted;
+    updateValidationUI();
+  });
+
+  textInput.addEventListener("input", () => {
+    state.editedValues[field.key] = textInput.value;
+    updateValidationUI();
+  });
+
+  wrap.append(textInput, pickerBtn, nativePicker);
+  return wrap;
 }
 
 function renderFieldsForm(fields) {
@@ -528,7 +595,11 @@ function renderFieldsForm(fields) {
 
       const label = document.createElement("label");
       label.setAttribute("for", `field_${field.key}`);
-      label.textContent = field.required ? `${field.label} *` : field.label;
+      if (field.required) {
+        label.innerHTML = `${escapeHtml(field.label)} <span class="req-star" title="Obligatorio">*</span>`;
+      } else {
+        label.textContent = field.label;
+      }
 
       const varTag = document.createElement("span");
       varTag.className = "field-var-tag";
@@ -539,6 +610,8 @@ function renderFieldsForm(fields) {
       let controlEl;
       if (field.type === "select") {
         controlEl = createSelectControl(field);
+      } else if (field.type === "date") {
+        controlEl = createDateControl(field);
       } else {
         const input =
           field.type === "textarea"
@@ -589,9 +662,20 @@ function renderFieldsForm(fields) {
   });
 }
 
+function updateProgressStrip(requiredTotal, requiredValid) {
+  if (!els.progressLabel || !els.progressFill || !els.progressPercent) return;
+  const pct = requiredTotal > 0 ? Math.round((requiredValid / requiredTotal) * 100) : 100;
+  els.progressLabel.innerHTML = `Campos obligatorios completados: <strong>${requiredValid} / ${requiredTotal}</strong>`;
+  els.progressPercent.textContent = `${pct}%`;
+  els.progressFill.style.width = `${pct}%`;
+  els.progressFill.classList.toggle("complete", requiredTotal > 0 && requiredValid === requiredTotal);
+}
+
 function evaluateCurrentFields() {
   const missingRequired = [];
   const ambiguousFields = [];
+  let requiredTotal = 0;
+  let requiredValid = 0;
 
   state.schemaFields.forEach((field) => {
     const val = (state.editedValues[field.key] ?? "").trim();
@@ -603,6 +687,11 @@ function evaluateCurrentFields() {
       !isMissing &&
       !isNotApplicable &&
       state.ambiguousValues.has(val.toUpperCase());
+
+    if (field.required) {
+      requiredTotal += 1;
+      if (!isMissing && !isAmbiguous) requiredValid += 1;
+    }
 
     const control = els.fieldsContainer.querySelector(`[data-field-key="${field.key}"]`);
     if (control) {
@@ -633,16 +722,22 @@ function evaluateCurrentFields() {
     if (isAmbiguous) ambiguousFields.push(field.label);
   });
 
-  return { missingRequired, ambiguousFields };
+  updateProgressStrip(requiredTotal, requiredValid);
+  return { missingRequired, ambiguousFields, requiredTotal, requiredValid };
 }
 
 function updateValidationUI() {
-  const { missingRequired, ambiguousFields } = evaluateCurrentFields();
+  const { missingRequired, ambiguousFields, requiredTotal, requiredValid } = evaluateCurrentFields();
   const hasIssues = missingRequired.length > 0 || ambiguousFields.length > 0;
 
   if (!state.validationActive) {
-    els.validationSummaryBadge.className = "pill";
-    els.validationSummaryBadge.textContent = "Modo manual";
+    if (requiredTotal > 0 && requiredValid === requiredTotal && !hasIssues) {
+      els.validationSummaryBadge.className = "pill pill-ok";
+      els.validationSummaryBadge.textContent = "Listo para generar";
+    } else {
+      els.validationSummaryBadge.className = "pill";
+      els.validationSummaryBadge.textContent = "Modo manual";
+    }
     els.validationBanner.classList.add("hidden");
     els.incompleteConfirmBox.classList.add("hidden");
     els.generateBtn.disabled = false;
@@ -701,6 +796,7 @@ async function handleGenerateDocx(event) {
   }
 
   els.generateBtn.disabled = true;
+  const originalBtnHtml = els.generateBtn.innerHTML;
   els.generateBtn.textContent = "Generando y guardando .docx...";
 
   try {
@@ -772,7 +868,7 @@ async function handleGenerateDocx(event) {
   } catch {
     showFeedback("danger", "Error de red", "No se pudo descargar el documento Word.");
   } finally {
-    els.generateBtn.textContent = "Generar y descargar Formato 275 (.docx)";
+    els.generateBtn.innerHTML = originalBtnHtml;
     updateValidationUI();
   }
 }
@@ -801,6 +897,13 @@ els.toggleHistoryBtn.addEventListener("click", () => {
 
 els.closeHistoryBtn.addEventListener("click", closeHistoryView);
 
+if (els.toggleVarTagsBtn) {
+  els.toggleVarTagsBtn.addEventListener("click", () => {
+    const enabled = document.body.classList.toggle("show-var-tags");
+    els.toggleVarTagsBtn.setAttribute("aria-pressed", enabled ? "true" : "false");
+  });
+}
+
 els.historySearchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   loadHistory(els.historySearchInput.value);
@@ -821,3 +924,10 @@ els.previewForm.addEventListener("submit", handleGenerateDocx);
 loadHealth();
 loadHistory();
 loadValidationRules().then(loadFieldSchema);
+
+// Poll de versión para aplicar actualizaciones en vivo sin que el usuario tenga que refrescar.
+setInterval(() => {
+  if (document.visibilityState === "visible") {
+    loadHealth();
+  }
+}, 30000);
