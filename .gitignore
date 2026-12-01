@@ -13,6 +13,7 @@ logs/
 *.pdf
 *.docx.bak
 *.backup_before_official.docx
+*.backup_before_*.docx
 
 # Sistema operativo / editor
 .DS_Store

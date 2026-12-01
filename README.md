@@ -4,7 +4,9 @@ Aplicación web full-stack para buscar alumnos en una base de datos, validar/cor
 
 ## Uso en cualquier dispositivo
 
-El código está en https://github.com/keixjz/formato-275-automator (repo privado) y viene listo para desplegar en Render con `render.yaml`. Consulta [DEPLOYMENT.md](DEPLOYMENT.md) para el despliegue en un clic, el dominio público y las variables de entorno. La interfaz es adaptable a celulares, tablets y escritorio.
+**Aplicación en vivo:** https://formato-275-automator.onrender.com
+
+El código canónico está en https://github.com/keixjz/formato-275-automator (repo privado) y viene listo para desplegar en Render con `render.yaml`. Render construye desde el espejo público https://github.com/keixjz/formato-275-automator-web para no exponer la base de datos del repo privado. Consulta [DEPLOYMENT.md](DEPLOYMENT.md) para el despliegue, el dominio público y las variables de entorno. La interfaz es adaptable a celulares, tablets y escritorio.
 
 ## Estructura del proyecto
 

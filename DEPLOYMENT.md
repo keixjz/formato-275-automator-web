@@ -1,40 +1,43 @@
 # Despliegue en Render (accesible desde cualquier dispositivo)
 
 El proyecto es una app FastAPI que sirve el frontend estático, expone la API y genera los `.docx`.
-GitHub guarda el código; Render ejecuta la app y entrega una URL pública `https://...onrender.com`.
+GitHub guarda el código; Render ejecuta la app y entrega una URL pública HTTPS.
 
-## Repositorio
+## Aplicación en vivo
 
-- URL: https://github.com/keixjz/formato-275-automator
-- Visibilidad: **privado**
+- **URL pública:** https://formato-275-automator.onrender.com
+- **Health check:** https://formato-275-automator.onrender.com/api/health
+- **Dashboard:** https://dashboard.render.com/web/srv-dc7cou3m8hqs73fqomh0
+- **ID del servicio:** `srv-dc7cou3m8hqs73fqomh0`
+- **Estado verificado:** HTTP 200, `"status": "ok"`, `database_connected: true`, `template_exists: true` y `unmapped_template_variables: []`.
 
-> Como el repo es privado, primero instala la app de Render en él:
-> https://github.com/apps/render → *Install* → selecciona `keixjz/formato-275-automator`.
+## Repositorios
 
-## Despliegue en 1 clic
+- **Canónico (privado):** https://github.com/keixjz/formato-275-automator
+- **Espejo usado por Render (público):** https://github.com/keixjz/formato-275-automator-web
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/keixjz/formato-275-automator)
+El repo privado conserva la base de datos y es la fuente canónica. Render construye desde el espejo
+público porque la app de Render aún no pudo instalarse en el repo privado (GitHub pidió verificación
+de identidad por correo). El espejo contiene el mismo código y una base de datos de demostración.
 
-O abre directamente:
-
-https://render.com/deploy?repo=https://github.com/keixjz/formato-275-automator
-
-Render detecta `render.yaml` en la raíz y crea el servicio con:
+## Configuración del servicio
 
 - **Runtime:** Python `3.12.10` (definido en `.python-version` y `PYTHON_VERSION`).
 - **Build:** `pip install -r requirements.txt`.
 - **Start:** `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`.
 - **Plan:** `free`.
+- **Región:** `oregon`.
 - **Health check:** `/api/health`.
-- **Auto-deploy:** cada `push` a `main` vuelve a desplegar.
+- **Auto-deploy:** cada `push` a `main` del espejo público vuelve a desplegar.
 
-Cuando termine, Render muestra la URL pública. Verifica:
+Para volver a desplegar manualmente:
 
+```powershell
+render deploys create srv-dc7cou3m8hqs73fqomh0
 ```
-https://TU-SERVICIO.onrender.com/api/health
-```
 
-Debe devolver `"status": "ok"`, `"template_exists": true` y `unmapped_template_variables: []`.
+Si más adelante se instala la app de Render en el repo privado, cambia el repo del servicio a
+`https://github.com/keixjz/formato-275-automator` desde el Dashboard y elimina el espejo público.
 
 ## Cambiar los datos o la plantilla
 
