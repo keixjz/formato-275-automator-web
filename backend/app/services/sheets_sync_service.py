@@ -344,11 +344,34 @@ def _load_service_account_info(settings: Settings) -> dict[str, Any] | None:
     return None
 
 
+class DisabledSheetsSyncService:
+    """No-op para tests/desarrollo: evita escribir datos de prueba en la hoja real."""
+
+    def __init__(self, reason: str = "disabled") -> None:
+        self.reason = reason
+
+    @property
+    def enabled(self) -> bool:
+        return False
+
+    def append_record(self, values: dict[str, str]) -> SheetsSyncResult:
+        return SheetsSyncResult(synced=False, error=self.reason)
+
+
 def build_sheets_sync_service(
     settings: Settings,
     mapping: FieldMappingConfig,
 ) -> SheetsSyncProtocol:
     """Prioriza Service Account API v4 y usa Webhook Apps Script como respaldo."""
+    import os
+
+    if settings.sheets_sync_disabled:
+        return DisabledSheetsSyncService("Sincronización con Sheets deshabilitada por configuración.")
+
+    # Guardia: no escribir en Sheets durante pytest, salvo override explícito.
+    if os.getenv("PYTEST_CURRENT_TEST") and os.getenv("ALLOW_SHEETS_SYNC_IN_TESTS") != "1":
+        return DisabledSheetsSyncService("Sincronización con Sheets deshabilitada durante tests.")
+
     sa_info = _load_service_account_info(settings)
     if sa_info:
         return GoogleSheetsServiceAccountService(

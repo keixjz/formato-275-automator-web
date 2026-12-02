@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     sheets_webhook_secret: str = ""
     sheets_target_gid: str = "886131582"
     sheets_target_sheet_name: str = "Tramites - T-I-2026"
+    sheets_sync_disabled: bool = False
 
     def history_backend(self) -> Literal["github", "local"]:
         """Retorna 'github' si hay token configurado, o 'local' en caso contrario."""
