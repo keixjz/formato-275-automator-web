@@ -22,6 +22,11 @@ const DEFAULT_NOT_APPLICABLE_VALUES = [
 const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content?.trim() || "dev";
 let _updateReloadScheduled = false;
 
+const AUTO_OBSERVACIONES_POR_TRAMITE = {
+  "Retiro Temporal": "Se hace constar que el alumno solicito un Retiro Temporal mediante un ticket de soporte, asi su trámite administrativo tipo I (Retiro Temporal)",
+  "Retiro Definitivo": "Se hace constar que el alumno solicito un Retiro Definitivo mediante un ticket de soporte, asi su trámite administrativo tipo I (Retiro Definitivo)",
+};
+
 function toUpperSet(values) {
   return new Set((values || []).map((v) => String(v).trim().toUpperCase()).filter(Boolean));
 }
@@ -138,6 +143,16 @@ function setFieldValue(key, value) {
 
 function applyTramiteProfile(tramite) {
   state.activeTramite = tramite || "";
+
+  const autoObs = AUTO_OBSERVACIONES_POR_TRAMITE[state.activeTramite];
+  if (autoObs) {
+    const currentObs = (state.editedValues.observaciones ?? "").trim();
+    const autoValues = new Set(Object.values(AUTO_OBSERVACIONES_POR_TRAMITE));
+    if (!currentObs || autoValues.has(currentObs)) {
+      setFieldValue("observaciones", autoObs);
+    }
+  }
+
   const profile = state.tramiteProfiles[state.activeTramite];
   if (!profile) return;
   (profile.not_applicable || []).forEach((key) => {
@@ -369,6 +384,9 @@ function renderHistoryList(items, query) {
             <a class="btn btn-primary btn-sm" href="/api/history/${encodeURIComponent(item.id)}/download" download="${escapeHtml(item.filename)}">
               Descargar .docx
             </a>
+            <button type="button" class="btn btn-ghost btn-sm btn-danger-ghost js-delete-history" data-id="${escapeHtml(item.id)}">
+              Eliminar
+            </button>
           </div>
         </article>
       `;
@@ -379,6 +397,13 @@ function renderHistoryList(items, query) {
     btn.addEventListener("click", () => {
       const id = btn.getAttribute("data-id");
       if (id) loadHistoryIntoForm(id);
+    });
+  });
+
+  els.historyList.querySelectorAll(".js-delete-history").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-id");
+      if (id) deleteHistoryItem(id, btn);
     });
   });
 }
@@ -409,9 +434,9 @@ async function loadHistoryIntoForm(docId) {
       state.editedValues.nombre_tramite || state.editedValues.caso || "";
 
     els.allowIncompleteCheckbox.checked = false;
-    els.previewEyebrow.textContent = "Cargado desde historial · Editable";
+    els.previewEyebrow.textContent = "Cargado desde historial - Editable";
     els.previewTitle.textContent = detail.apellidos_nombres || detail.filename;
-    els.previewSubtitle.textContent = `Emitido el ${formatHistoryDate(detail.created_at)} · Puedes editar cualquier campo y generar una nueva copia.`;
+    els.previewSubtitle.textContent = `Emitido el ${formatHistoryDate(detail.created_at)}. Puedes editar cualquier campo y generar una nueva copia.`;
     els.recordMetaText.textContent = `Basado en historial ID: ${detail.id}`;
 
     renderFieldsForm(state.schemaFields);
@@ -420,6 +445,31 @@ async function loadHistoryIntoForm(docId) {
     els.previewForm.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch {
     showFeedback("danger", "Error de red", "No se pudo cargar el registro del historial.");
+  }
+}
+
+async function deleteHistoryItem(docId, btn) {
+  if (!docId) return;
+  const ok = window.confirm("?Eliminar este registro del historial? Esta acci?n no se puede deshacer.");
+  if (!ok) return;
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Eliminando...";
+  try {
+    const res = await fetch(`/api/history/${encodeURIComponent(docId)}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showFeedback("danger", "No se pudo eliminar", data.detail || "Error al eliminar el registro.");
+      return;
+    }
+    if (state.loadedHistoryId === docId) state.loadedHistoryId = null;
+    await loadHistory(els.historySearchInput.value);
+    showFeedback("ok", "Registro eliminado", "El documento fue eliminado del historial.");
+  } catch {
+    showFeedback("danger", "Error de red", "No se pudo eliminar el registro del historial.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
   }
 }
 

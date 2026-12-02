@@ -37,6 +37,8 @@ class HistoryStoreProtocol(Protocol):
 
     def get_document_bytes(self, doc_id: str) -> tuple[str, bytes] | None: ...
 
+    def delete_document(self, doc_id: str) -> bool: ...
+
     def purge_expired(self) -> int: ...
 
 
@@ -280,6 +282,20 @@ class LocalHistoryStore:
                 return str(entry.get("filename", "Formato_275.docx")), file_path.read_bytes()
         return None
 
+    def delete_document(self, doc_id: str) -> bool:
+        entries = self._read_index()
+        kept, expired = _split_expired_entries(entries, self.retention_days)
+        target = next((e for e in kept if str(e.get("id")) == str(doc_id)), None)
+        if target is None:
+            if expired:
+                self._delete_local_files(expired)
+                self._write_index(kept)
+            return False
+        remaining = [e for e in kept if str(e.get("id")) != str(doc_id)]
+        self._delete_local_files([target, *expired])
+        self._write_index(remaining)
+        return True
+
 
 class GitHubHistoryStore:
     """Almacén persistente en GitHub privado con limpieza automática tras retention_days días."""
@@ -474,6 +490,46 @@ class GitHubHistoryStore:
                 return None
             resp.raise_for_status()
             return str(target.get("filename", "Formato_275.docx")), resp.content
+
+    def delete_document(self, doc_id: str) -> bool:
+        with self._client() as client:
+            for _attempt in range(3):
+                entries, sha = self._read_index(client)
+                kept, expired = _split_expired_entries(entries, self.retention_days)
+                target = next((e for e in kept if str(e.get("id")) == str(doc_id)), None)
+                if expired:
+                    self._delete_github_files(client, expired)
+                if target is None:
+                    if expired:
+                        updated = kept
+                        index_bytes = json.dumps(updated, ensure_ascii=False, indent=2).encode("utf-8")
+                        put_idx = self._put_file(
+                            client,
+                            repo_path=f"{self.base_dir}/index.json",
+                            raw_bytes=index_bytes,
+                            message=f"chore(history): limpiar {len(expired)} registro(s) >{self.retention_days} días",
+                            sha=sha,
+                        )
+                        if put_idx.status_code in (409, 422):
+                            continue
+                        put_idx.raise_for_status()
+                    return False
+
+                self._delete_github_files(client, [target])
+                remaining = [e for e in kept if str(e.get("id")) != str(doc_id)]
+                index_bytes = json.dumps(remaining, ensure_ascii=False, indent=2).encode("utf-8")
+                put_idx = self._put_file(
+                    client,
+                    repo_path=f"{self.base_dir}/index.json",
+                    raw_bytes=index_bytes,
+                    message=f"chore(history): eliminar {target.get('filename', doc_id)} ({doc_id})",
+                    sha=sha,
+                )
+                if put_idx.status_code in (409, 422):
+                    continue
+                put_idx.raise_for_status()
+                return True
+        raise RuntimeError("Conflicto al eliminar el documento del historial en GitHub.")
 
 
 def build_history_store(settings: Settings) -> HistoryStoreProtocol:

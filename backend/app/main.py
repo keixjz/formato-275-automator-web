@@ -266,6 +266,24 @@ def download_history_document(
     )
 
 
+@app.delete("/api/history/{doc_id}")
+def delete_history_document(
+    doc_id: str,
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
+) -> dict[str, Any]:
+    """Elimina un documento del historial y su archivo asociado."""
+    try:
+        deleted = history_store.delete_document(doc_id)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=503,
+            detail=f"Error al eliminar el documento del historial: {exc}",
+        ) from exc
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Documento no encontrado en el historial.")
+    return {"id": doc_id, "deleted": True}
+
+
 @app.get("/api/students/search", response_model=SearchResponseSchema)
 def search_students(
     q: str = Query(..., min_length=1, description="Nombre parcial, completo, cédula, ID o ticket"),

@@ -353,6 +353,16 @@ body {
   color: var(--text);
 }
 
+.btn-danger-ghost {
+  color: #b91c1c;
+}
+
+.btn-danger-ghost:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
 .btn-xs {
   padding: 5px 10px;
   font-size: 0.76rem;
