@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 app = FastAPI(
-    title="Automatización Documental — Formato 275",
+    title="Generador de Formato 275 Keii",
     version="1.1.0",
     description="Generación de Word (.docx) Formato 275 e historial persistente en GitHub.",
 )

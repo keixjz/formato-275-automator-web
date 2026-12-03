@@ -1,4 +1,4 @@
-# Automatización Documental — Formato 275 (.docx)
+# Generador de Formato 275 Keii (.docx)
 
 Aplicación web full-stack para buscar alumnos en una base de datos, validar/corregir sus datos operativos (manejo de homónimos, coincidencias parciales y campos faltantes o ambiguos) y generar automáticamente el documento Word (`.docx`) del **Formato 275** conservando el diseño original de la plantilla.
 
