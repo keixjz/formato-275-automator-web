@@ -22,6 +22,11 @@ const DEFAULT_NOT_APPLICABLE_VALUES = [
 const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content?.trim() || "dev";
 let _updateReloadScheduled = false;
 
+const DRAFT_STORAGE_KEY = "f275:draft:v1";
+const DEFAULTS_STORAGE_KEY = "f275:defaults:v1";
+const THEME_STORAGE_KEY = "f275:theme";
+let _draftSaveTimer = null;
+
 const AUTO_OBSERVACIONES_POR_TRAMITE = {
   "Retiro Temporal": "Se hace constar que el alumno solicito un Retiro Temporal mediante un ticket de soporte, asi su trámite administrativo tipo I (Retiro Temporal)",
   "Retiro Definitivo": "Se hace constar que el alumno solicito un Retiro Definitivo mediante un ticket de soporte, asi su trámite administrativo tipo I (Retiro Definitivo)",
@@ -65,6 +70,228 @@ function formatBytes(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+function loadJSONStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function saveJSONStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function removeStorage(key) {
+  try { localStorage.removeItem(key); } catch { /* ignore */ }
+}
+
+function hasMeaningfulDraftValues(values) {
+  if (!values || typeof values !== "object") return false;
+  return Object.values(values).some((v) => String(v ?? "").trim() !== "");
+}
+
+function scheduleDraftSave() {
+  if (_draftSaveTimer) clearTimeout(_draftSaveTimer);
+  _draftSaveTimer = setTimeout(saveDraftNow, 350);
+}
+
+function saveDraftNow() {
+  if (!state.schemaFields.length) return;
+  // Save draft only for manual/new form editing (not when editing a loaded history record)
+  if (state.loadedHistoryId) return;
+  const payload = {
+    version: 1,
+    savedAt: new Date().toISOString(),
+    values: { ...state.editedValues },
+    activeTramite: state.activeTramite || ""
+  };
+  if (!hasMeaningfulDraftValues(payload.values)) {
+    removeStorage(DRAFT_STORAGE_KEY);
+    return;
+  }
+  saveJSONStorage(DRAFT_STORAGE_KEY, payload);
+}
+
+function clearDraft() {
+  state.draft = null;
+  if (_draftSaveTimer) { clearTimeout(_draftSaveTimer); _draftSaveTimer = null; }
+  removeStorage(DRAFT_STORAGE_KEY);
+  hideDraftBanner();
+}
+
+function hideDraftBanner() {
+  if (els.draftBanner) els.draftBanner.classList.add("hidden");
+}
+
+function maybeShowDraftBanner() {
+  if (!els.draftBanner) return;
+  const draft = loadJSONStorage(DRAFT_STORAGE_KEY, null);
+  if (!draft || !hasMeaningfulDraftValues(draft.values)) {
+    state.draft = null;
+    hideDraftBanner();
+    return;
+  }
+  state.draft = draft;
+  const when = draft.savedAt ? formatHistoryDate(draft.savedAt) : "";
+  els.draftBannerText.textContent = when
+    ? `Hay un borrador guardado en este navegador (${when}).`
+    : "Hay un borrador guardado en este navegador.";
+  els.draftBanner.classList.remove("hidden");
+}
+
+function restoreDraft() {
+  const draft = state.draft || loadJSONStorage(DRAFT_STORAGE_KEY, null);
+  if (!draft || !hasMeaningfulDraftValues(draft.values)) return;
+  state.editedValues = { ...state.editedValues, ...(draft.values || {}) };
+  state.activeTramite = draft.activeTramite || state.editedValues.nombre_tramite || state.editedValues.caso || "";
+  renderFieldsForm(state.schemaFields);
+  updateValidationUI();
+  hideDraftBanner();
+  showFeedback("ok", "Borrador restaurado", "Se recuperaron los datos guardados en este navegador.");
+}
+
+function loadDefaults() {
+  const data = loadJSONStorage(DEFAULTS_STORAGE_KEY, {});
+  state.defaults = (data && typeof data === "object" && !Array.isArray(data)) ? data : {};
+  updateDefaultsUI();
+}
+
+function updateDefaultsUI() {
+  if (!els.clearDefaultsBtn) return;
+  const has = state.defaults && Object.keys(state.defaults).length > 0;
+  els.clearDefaultsBtn.classList.toggle("hidden", !has);
+  if (els.saveDefaultsBtn) {
+    els.saveDefaultsBtn.title = has
+      ? "Actualizar valores predeterminados con los datos actuales"
+      : "Guardar los valores actuales como predeterminados para nuevos documentos";
+  }
+}
+
+function saveDefaultsFromCurrent() {
+  const out = {};
+  state.schemaFields.forEach((f) => {
+    const v = String(state.editedValues[f.key] ?? "").trim();
+    if (v) out[f.key] = state.editedValues[f.key];
+  });
+  state.defaults = out;
+  saveJSONStorage(DEFAULTS_STORAGE_KEY, out);
+  updateDefaultsUI();
+  showFeedback("ok", "Predeterminados guardados", Object.keys(out).length
+    ? "Los valores actuales se precargar?n al crear un documento nuevo."
+    : "No hab?a valores para guardar; se limpiaron los predeterminados.");
+}
+
+function clearDefaults() {
+  state.defaults = {};
+  removeStorage(DEFAULTS_STORAGE_KEY);
+  updateDefaultsUI();
+  showFeedback("ok", "Predeterminados eliminados", "Los nuevos documentos empezar?n en blanco.");
+}
+
+function applyDefaultsToState() {
+  if (!state.defaults || typeof state.defaults !== "object") return;
+  Object.entries(state.defaults).forEach(([k, v]) => {
+    if (Object.prototype.hasOwnProperty.call(state.editedValues, k) && String(v ?? "").trim() !== "") {
+      state.editedValues[k] = v;
+    }
+  });
+  state.activeTramite = state.editedValues.nombre_tramite || state.editedValues.caso || state.activeTramite || "";
+}
+
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.body.dataset.theme = t;
+  saveJSONStorage(THEME_STORAGE_KEY, t);
+  // Mostrar sol en modo claro, luna en modo oscuro
+  if (els.themeIconSun) els.themeIconSun.classList.toggle("hidden", t !== "light");
+  if (els.themeIconMoon) els.themeIconMoon.classList.toggle("hidden", t === "light");
+  if (els.themeToggleBtn) {
+    els.themeToggleBtn.setAttribute("aria-label", t === "light" ? "Tema claro seleccionado. Cambiar tema" : "Tema oscuro seleccionado. Cambiar tema");
+    els.themeToggleBtn.title = t === "light" ? "Tema: claro" : "Tema: oscuro";
+  }
+  document.querySelectorAll(".theme-option").forEach((btn) => {
+    const active = btn.getAttribute("data-theme") === t;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-checked", active ? "true" : "false");
+  });
+}
+
+function initTheme() {
+  const saved = loadJSONStorage(THEME_STORAGE_KEY, "dark");
+  applyTheme(saved === "light" ? "light" : "dark");
+}
+
+function closeThemeMenu() {
+  if (els.themeMenu) els.themeMenu.classList.add("hidden");
+  if (els.themeToggleBtn) els.themeToggleBtn.setAttribute("aria-expanded", "false");
+}
+
+function toggleThemeMenu() {
+  if (!els.themeMenu) return;
+  const willOpen = els.themeMenu.classList.contains("hidden");
+  if (willOpen) {
+    els.themeMenu.classList.remove("hidden");
+    if (els.themeToggleBtn) els.themeToggleBtn.setAttribute("aria-expanded", "true");
+  } else {
+    closeThemeMenu();
+  }
+}
+
+function syncHistoryTramiteFilterOptions() {
+  if (!els.historyTramiteFilter) return;
+  const current = els.historyTramiteFilter.value;
+  const values = new Set();
+  state.schemaFields.forEach((f) => {
+    if ((f.key === "nombre_tramite" || f.key === "caso") && Array.isArray(f.options)) {
+      f.options.forEach((o) => { if (String(o).trim()) values.add(String(o).trim()); });
+    }
+  });
+  // Also include values from loaded history
+  state.historyItems.forEach((it) => {
+    const v = String(it.nombre_tramite || "").trim();
+    if (v) values.add(v);
+  });
+  const sorted = Array.from(values).sort((a,b) => a.localeCompare(b, "es"));
+  els.historyTramiteFilter.innerHTML = '<option value="">Todos los tr?mites</option>' +
+    sorted.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+  if (sorted.includes(current)) els.historyTramiteFilter.value = current;
+}
+
+function getHistoryFilters() {
+  return {
+    q: (els.historySearchInput?.value || "").trim(),
+    tramite: (els.historyTramiteFilter?.value || "").trim(),
+    from: (els.historyDateFrom?.value || "").trim(),
+    to: (els.historyDateTo?.value || "").trim(),
+  };
+}
+
+function itemMatchesHistoryFilters(item, filters) {
+  if (filters.tramite) {
+    const itemTramite = String(item.nombre_tramite || item.caso || "").trim();
+    if (normText(itemTramite) !== normText(filters.tramite)) return false;
+  }
+  if (filters.from || filters.to) {
+    const dt = item.created_at ? new Date(item.created_at) : null;
+    if (!dt || Number.isNaN(dt.getTime())) return false;
+    // compare using local date
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const d = String(dt.getDate()).padStart(2, "0");
+    const localDate = `${y}-${m}-${d}`;
+    if (filters.from && localDate < filters.from) return false;
+    if (filters.to && localDate > filters.to) return false;
+  }
+  return true;
+}
+
 const state = {
   schemaFields: [],
   editedValues: {},
@@ -74,7 +301,9 @@ const state = {
   tramiteProfiles: {},
   activeTramite: "",
   historyItems: [],
-  loadedHistoryId: null
+  loadedHistoryId: null,
+  draft: null,
+  defaults: {}
 };
 
 const els = {
@@ -113,7 +342,21 @@ const els = {
   sheetsTargetLabel: document.getElementById("sheetsTargetLabel"),
   recordMetaText: document.getElementById("recordMetaText"),
   clearFieldsBtn: document.getElementById("clearFieldsBtn"),
-  generateBtn: document.getElementById("generateBtn")
+  generateBtn: document.getElementById("generateBtn"),
+  themeToggleBtn: document.getElementById("themeToggleBtn"),
+  themeMenu: document.getElementById("themeMenu"),
+  themeIconSun: document.getElementById("themeIconSun"),
+  themeIconMoon: document.getElementById("themeIconMoon"),
+  draftBanner: document.getElementById("draftBanner"),
+  draftBannerText: document.getElementById("draftBannerText"),
+  restoreDraftBtn: document.getElementById("restoreDraftBtn"),
+  discardDraftBtn: document.getElementById("discardDraftBtn"),
+  saveDefaultsBtn: document.getElementById("saveDefaultsBtn"),
+  clearDefaultsBtn: document.getElementById("clearDefaultsBtn"),
+  historyTramiteFilter: document.getElementById("historyTramiteFilter"),
+  historyDateFrom: document.getElementById("historyDateFrom"),
+  historyDateTo: document.getElementById("historyDateTo"),
+  historyClearFiltersBtn: document.getElementById("historyClearFiltersBtn")
 };
 
 function setFieldValue(key, value) {
@@ -259,13 +502,16 @@ async function loadFieldSchema() {
       options: Array.isArray(f.options) ? f.options : [],
       placeholder: f.placeholder || ""
     }));
-    enterManualMode();
+    loadDefaults();
+    enterManualMode({ preserveDraftBanner: true });
+    maybeShowDraftBanner();
+    syncHistoryTramiteFilterOptions();
   } catch {
-    showFeedback("danger", "Error de conexión", "No se pudo cargar la configuración de campos.");
+    showFeedback("danger", "Error de conexi?n", "No se pudo cargar la configuraci?n de campos.");
   }
 }
 
-function enterManualMode() {
+function enterManualMode(opts = {}) {
   state.loadedHistoryId = null;
   state.validationActive = false;
   state.editedValues = {};
@@ -273,16 +519,20 @@ function enterManualMode() {
   state.schemaFields.forEach((f) => {
     state.editedValues[f.key] = "";
   });
+  applyDefaultsToState();
 
-  els.allowIncompleteCheckbox.checked = false;
+  if (els.allowIncompleteCheckbox) els.allowIncompleteCheckbox.checked = false;
   els.previewEyebrow.textContent = "Ingreso manual de datos";
   els.previewTitle.textContent = "Datos para generar el Formato 275";
   els.previewSubtitle.textContent =
-    "Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.";
-  els.recordMetaText.textContent = "Origen: ingreso manual directo";
+    "Completa los campos del tr?mite y genera el Word (.docx) listo para imprimir o enviar.";
+  els.recordMetaText.textContent = state.defaults && Object.keys(state.defaults).length
+    ? "Origen: ingreso manual (con valores predeterminados)"
+    : "Origen: ingreso manual directo";
 
   renderFieldsForm(state.schemaFields);
   updateValidationUI();
+  if (!opts.preserveDraftBanner) hideDraftBanner();
 }
 
 function showFeedback(type, title, message) {
@@ -302,12 +552,13 @@ function clearFeedback() {
 }
 
 async function loadHistory(query = "") {
-  els.historyStatusBanner.classList.add("hidden");
-  els.historySearchBtn.disabled = true;
+  if (els.historyStatusBanner) els.historyStatusBanner.classList.add("hidden");
+  if (els.historySearchBtn) els.historySearchBtn.disabled = true;
 
   try {
     const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
+    const q = String(query ?? "").trim();
+    if (q) params.set("q", q);
     params.set("limit", "50");
 
     const res = await fetch(`/api/history?${params.toString()}`);
@@ -325,34 +576,42 @@ async function loadHistory(query = "") {
     }
 
     state.historyItems = data.items || [];
-    els.historyCount.textContent = String(state.historyItems.length);
-    if (!query.trim() && els.historyBtnCount) {
+    const filters = getHistoryFilters();
+    const filtered = applyHistoryFilters(state.historyItems);
+    els.historyCount.textContent = String(filtered.length);
+    if (!q && !filters.tramite && !filters.from && !filters.to && els.historyBtnCount) {
       els.historyBtnCount.textContent = String(state.historyItems.length);
     }
     if (els.historyRetentionNote && data.retention_days > 0) {
-      els.historyRetentionNote.textContent = `Los documentos se conservan automáticamente por ${data.retention_days} días y luego se eliminan para liberar espacio.`;
+      els.historyRetentionNote.textContent = `Los documentos se conservan autom?ticamente por ${data.retention_days} d?as y luego se eliminan para liberar espacio.`;
     }
     els.historyStorageBadge.className =
       data.storage_backend === "github" ? "pill pill-ok" : "pill";
     els.historyStorageBadge.textContent =
-      data.storage_backend === "github" ? "Almacén: GitHub privado" : "Almacén: Local";
+      data.storage_backend === "github" ? "Almac?n: GitHub privado" : "Almac?n: local";
 
-    renderHistoryList(state.historyItems, query.trim());
+    syncHistoryTramiteFilterOptions();
+    renderHistoryList(filtered, q);
   } catch {
     els.historyStorageBadge.className = "pill pill-danger";
-    els.historyStorageBadge.textContent = "Sin conexión";
+    els.historyStorageBadge.textContent = "Sin conexi?n";
     els.historyList.innerHTML =
       '<div class="history-empty">No se pudo conectar con el servidor para cargar el historial.</div>';
   } finally {
-    els.historySearchBtn.disabled = false;
+    if (els.historySearchBtn) els.historySearchBtn.disabled = false;
   }
 }
 
 function renderHistoryList(items, query) {
+  const filters = getHistoryFilters ? getHistoryFilters() : { q: query || "", tramite: "", from: "", to: "" };
+  const hasFilters = !!(filters.tramite || filters.from || filters.to);
+  const safeQuery = String(query || "").trim();
   if (!items.length) {
-    els.historyList.innerHTML = query
-      ? `<div class="history-empty">No se encontraron documentos en el historial para <strong>"${escapeHtml(query)}"</strong>.</div>`
-      : '<div class="history-empty">Aún no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
+    if (safeQuery || hasFilters) {
+      els.historyList.innerHTML = `<div class="history-empty">No se encontraron documentos con los filtros seleccionados.</div>`;
+    } else {
+      els.historyList.innerHTML = '<div class="history-empty">A?n no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
+    }
     return;
   }
 
@@ -368,7 +627,7 @@ function renderHistoryList(items, query) {
         formatBytes(item.size_bytes)
       ]
         .filter(Boolean)
-        .join(" · ");
+        .join(" ? ");
 
       return `
         <article class="history-item">
@@ -543,6 +802,7 @@ function createSelectControl(field) {
       }
     }
     updateValidationUI();
+    scheduleDraftSave();
   });
 
   customInput.addEventListener("input", () => {
@@ -557,6 +817,7 @@ function createSelectControl(field) {
     select.value = "";
     state.editedValues[field.key] = "";
     updateValidationUI();
+    scheduleDraftSave();
   });
 
   container.append(select, customWrap);
@@ -603,11 +864,13 @@ function createDateControl(field) {
     textInput.value = formatted;
     state.editedValues[field.key] = formatted;
     updateValidationUI();
+    scheduleDraftSave();
   });
 
   textInput.addEventListener("input", () => {
     state.editedValues[field.key] = textInput.value;
     updateValidationUI();
+    scheduleDraftSave();
   });
 
   wrap.append(textInput, pickerBtn, nativePicker);
@@ -897,13 +1160,14 @@ async function handleGenerateDocx(event) {
       extraNotes.push(`(aviso Sheets: ${decodeURIComponent(sheetsError)})`);
     }
 
-    if (historySaved) {
-      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almacén local";
+        if (historySaved) {
+      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almac?n local";
       const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
+      clearDraft();
       showFeedback(
         "ok",
         "Formato 275 generado y guardado",
-        `Se descargó "${filename}", quedó respaldado en el historial (${targetLabel})${sheetsText}.`
+        `Se descarg? "${filename}", qued? respaldado en el historial (${targetLabel})${sheetsText}.`
       );
       await loadHistory(els.historySearchInput.value);
     } else {
@@ -912,7 +1176,7 @@ async function handleGenerateDocx(event) {
       showFeedback(
         "warning",
         "Documento descargado (sin respaldo en historial)",
-        `Se descargó "${filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
+        `Se descarg? "${filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
       );
     }
   } catch {
@@ -979,11 +1243,115 @@ els.historyRefreshBtn.addEventListener("click", () => {
   loadHistory("");
 });
 
-els.allowIncompleteCheckbox.addEventListener("change", updateValidationUI);
+els.allowIncompleteCheckbox.addEventListener("change", () => {
+  updateValidationUI();
+  scheduleDraftSave();
+});
+
 els.clearFieldsBtn.addEventListener("click", () => {
   clearFeedback();
+  clearDraft();
   enterManualMode();
 });
+
+if (els.saveDefaultsBtn) {
+  els.saveDefaultsBtn.addEventListener("click", () => {
+    saveDefaultsFromCurrent();
+  });
+}
+if (els.clearDefaultsBtn) {
+  els.clearDefaultsBtn.addEventListener("click", () => {
+    clearDefaults();
+  });
+}
+
+if (els.restoreDraftBtn) {
+  els.restoreDraftBtn.addEventListener("click", restoreDraft);
+}
+if (els.discardDraftBtn) {
+  els.discardDraftBtn.addEventListener("click", () => {
+    clearDraft();
+    showFeedback("ok", "Borrador descartado", "Se elimin? el borrador guardado en este navegador.");
+  });
+}
+
+// Tema (sol/luna)
+initTheme();
+if (els.themeToggleBtn) {
+  els.themeToggleBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleThemeMenu();
+  });
+}
+document.querySelectorAll(".theme-option").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const theme = btn.getAttribute("data-theme");
+    applyTheme(theme);
+    closeThemeMenu();
+  });
+});
+document.addEventListener("click", (e) => {
+  if (!els.themeMenu || els.themeMenu.classList.contains("hidden")) return;
+  const wrap = els.themeToggleBtn?.closest(".theme-menu-wrap");
+  if (wrap && !wrap.contains(e.target)) closeThemeMenu();
+});
+
+function refreshHistoryWithFilters() {
+  const filters = getHistoryFilters();
+  renderHistoryList(applyHistoryFilters(state.historyItems), filters.q);
+  syncHistoryTramiteFilterOptions();
+}
+
+function applyHistoryFilters(items) {
+  const filters = getHistoryFilters();
+  return (items || []).filter((item) => itemMatchesHistoryFilters(item, filters));
+}
+
+if (els.historyTramiteFilter) {
+  els.historyTramiteFilter.addEventListener("change", refreshHistoryWithFilters);
+}
+if (els.historyDateFrom) {
+  els.historyDateFrom.addEventListener("change", refreshHistoryWithFilters);
+}
+if (els.historyDateTo) {
+  els.historyDateTo.addEventListener("change", refreshHistoryWithFilters);
+}
+if (els.historyClearFiltersBtn) {
+  els.historyClearFiltersBtn.addEventListener("click", () => {
+    if (els.historyTramiteFilter) els.historyTramiteFilter.value = "";
+    if (els.historyDateFrom) els.historyDateFrom.value = "";
+    if (els.historyDateTo) els.historyDateTo.value = "";
+    refreshHistoryWithFilters();
+  });
+}
+
+// Atajos: Ctrl+Enter genera, Esc cierra historial/men? tema
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (els.themeMenu && !els.themeMenu.classList.contains("hidden")) {
+      closeThemeMenu();
+      els.themeToggleBtn?.focus();
+      return;
+    }
+    if (els.historySection && !els.historySection.classList.contains("hidden")) {
+      closeHistoryView();
+      return;
+    }
+  }
+  const isCtrlEnter = (e.ctrlKey || e.metaKey) && e.key === "Enter";
+  if (isCtrlEnter) {
+    const formVisible = els.previewSection && !els.previewSection.classList.contains("hidden");
+    if (formVisible && els.generateBtn && !els.generateBtn.disabled) {
+      e.preventDefault();
+      if (typeof els.previewForm.requestSubmit === "function") {
+        els.previewForm.requestSubmit(els.generateBtn);
+      } else {
+        els.generateBtn.click();
+      }
+    }
+  }
+});
+
 els.previewForm.addEventListener("submit", handleGenerateDocx);
 
 loadHealth();

@@ -151,11 +151,31 @@
                 <input
                   id="historySearchInput"
                   type="search"
-                  placeholder="Buscar por nombre, cédula, ticket, trámite o sede..."
+                  placeholder="Buscar por nombre, c?dula, ticket, tr?mite o sede..."
                 />
               </div>
               <button type="submit" id="historySearchBtn" class="btn btn-primary btn-sm">Buscar</button>
               <button type="button" id="historyRefreshBtn" class="btn btn-ghost btn-sm">Ver todos</button>
+            </div>
+            <div class="history-filters">
+              <div class="filter-field">
+                <label for="historyTramiteFilter">Tipo de tr?mite</label>
+                <select id="historyTramiteFilter">
+                  <option value="">Todos los tr?mites</option>
+                </select>
+              </div>
+              <div class="filter-field">
+                <label for="historyDateFrom">Desde</label>
+                <input id="historyDateFrom" type="date" />
+              </div>
+              <div class="filter-field">
+                <label for="historyDateTo">Hasta</label>
+                <input id="historyDateTo" type="date" />
+              </div>
+              <div class="filter-field filter-actions">
+                <label class="filter-label-spacer">&nbsp;</label>
+                <button type="button" id="historyClearFiltersBtn" class="btn btn-ghost btn-sm">Limpiar filtros</button>
+              </div>
             </div>
           </form>
 
