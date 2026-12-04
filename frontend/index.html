@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -11,133 +11,159 @@
   <link rel="stylesheet" href="/static/styles.css?v=__APP_VERSION__" />
 </head>
 <body>
-  <header class="navbar">
-    <div class="navbar-inner">
-      <div class="brand">
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
         <div class="brand-badge" aria-hidden="true">275</div>
-        <div>
+        <div class="brand-text">
           <h1>Generador de Formato 275 Keii</h1>
-          <p class="subtitle">Emisión de constancias Word (.docx), respaldo en GitHub y registro automático en Sheets</p>
+          <p class="subtitle">Panel administrativo</p>
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <div class="health-bar" id="healthBar" aria-live="polite">
-          <span class="status-chip chip-neutral">Verificando sistema...</span>
-        </div>
-        <button type="button" id="toggleHistoryBtn" class="btn btn-nav-history" aria-expanded="false">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <nav class="sidebar-nav" aria-label="Navegación">
+        <button type="button" id="navFormBtn" class="nav-item active" data-target="form">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Generar documento</span>
+        </button>
+        <button type="button" id="toggleHistoryBtn" class="nav-item" aria-expanded="true" data-target="history">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span>Historial</span>
           <span id="historyBtnCount" class="count-pill">0</span>
         </button>
-      </div>
-    </div>
-  </header>
+      </nav>
 
-  <div class="app-shell">
-    <div id="systemAlert" class="banner banner-warning hidden" role="alert"></div>
-
-    <main class="workspace">
-      <section id="historySection" class="card history-card hidden" aria-label="Historial de documentos generados">
-        <div class="section-header history-header">
-          <div>
-            <span class="eyebrow">Historial y recuperación</span>
-            <h2>Documentos generados (<span id="historyCount">0</span>)</h2>
-            <p class="section-desc">
-              Si pierdes un Formato 275 ya emitido, búscalo por nombre, cédula, ticket, trámite o sede y descárgalo nuevamente.
-              <span id="historyRetentionNote">Los documentos se conservan automáticamente durante 40 días para liberar espacio.</span>
-            </p>
-          </div>
-          <div class="history-header-right">
-            <div id="historyStorageBadge" class="pill">Cargando historial...</div>
-            <button type="button" id="closeHistoryBtn" class="btn btn-ghost btn-sm">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-              Volver al formulario
-            </button>
+      <div class="sidebar-stats">
+        <div class="stat-card">
+          <div class="stat-label">Estado del sistema</div>
+          <div class="health-bar" id="healthBar" aria-live="polite">
+            <span class="status-chip chip-neutral">Verificando sistema...</span>
           </div>
         </div>
+        <div class="stat-card subtle">
+          <div class="stat-label">Sincronización</div>
+          <div class="stat-value">GitHub + Sheets</div>
+          <div class="stat-hint">Historial privado y registro automático</div>
+        </div>
+      </div>
 
-        <form id="historySearchForm" class="search-form" autocomplete="off">
-          <label for="historySearchInput" class="sr-only">Buscar en el historial de documentos</label>
-          <div class="search-input-wrap">
-            <div class="input-icon-wrap">
-              <svg class="input-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input
-                id="historySearchInput"
-                type="search"
-                placeholder="Buscar por nombre, cédula, ticket, trámite o sede..."
-              />
-            </div>
-            <button type="submit" id="historySearchBtn" class="btn btn-primary">Buscar</button>
-            <button type="button" id="historyRefreshBtn" class="btn btn-ghost">Ver todos</button>
-          </div>
-        </form>
+      <div class="sidebar-foot">
+        <span class="version-tag">v. app</span>
+        <span class="version-tag muted">Formato 275</span>
+      </div>
+    </aside>
 
-        <div id="historyStatusBanner" class="banner hidden" role="status"></div>
-        <div id="historyList" class="history-list"></div>
-      </section>
+    <div class="main-shell">
+      <header class="main-topbar">
+        <div>
+          <p class="eyebrow">Mesa de trabajo</p>
+          <h2 class="page-title">Generar constancia</h2>
+          <p class="page-subtitle">Emisión de constancias Word (.docx), respaldo en GitHub y registro automático en Sheets.</p>
+        </div>
+        <div class="topbar-right">
+          <div id="validationSummaryBadge" class="pill">Modo manual</div>
+        </div>
+      </header>
 
+      <div id="systemAlert" class="banner banner-warning hidden" role="alert"></div>
       <section id="feedbackSection" class="hidden"></section>
 
-      <section id="previewSection" class="card form-card" aria-label="Datos para generar el Formato 275">
-        <div class="section-header preview-header">
-          <div>
-            <span class="eyebrow" id="previewEyebrow">Ingreso manual de datos</span>
-            <h2 id="previewTitle">Datos para generar el Formato 275</h2>
-            <p id="previewSubtitle" class="section-desc">Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.</p>
-          </div>
-          <div class="preview-header-tools">
-            <button type="button" id="toggleVarTagsBtn" class="btn btn-ghost btn-xs" aria-pressed="false" title="Mostrar u ocultar nombres técnicos de plantilla">
-              &lt;/&gt; Etiquetas Word
-            </button>
-            <div id="validationSummaryBadge" class="pill">Modo manual</div>
-          </div>
-        </div>
-
-        <div class="progress-strip" id="progressStrip">
-          <div class="progress-meta">
-            <span id="progressLabel">Campos obligatorios completados: <strong>0 / 8</strong></span>
-            <span id="progressPercent" class="progress-pct">0%</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
-          </div>
-        </div>
-
-        <div id="validationBanner" class="banner hidden" role="status"></div>
-
-        <form id="previewForm" class="preview-form" novalidate>
-          <div id="fieldsContainer" class="fields-groups"></div>
-
-          <div id="incompleteConfirmBox" class="confirm-box hidden">
-            <label class="checkbox-label">
-              <input type="checkbox" id="allowIncompleteCheckbox" />
-              <span>Confirmo que revisé las alertas y deseo generar el Formato 275 aunque existan campos faltantes o ambiguos.</span>
-            </label>
-          </div>
-
-          <div id="syncToSheetsBox" class="sheets-sync-box hidden">
-            <label class="checkbox-label">
-              <input type="checkbox" id="syncToSheetsCheckbox" checked />
-              <span>Registrar automáticamente este trámite en la primera fila disponible de Google Sheets (<strong id="sheetsTargetLabel">Tramites - T-I-2026</strong>).</span>
-            </label>
-          </div>
-
-          <footer class="preview-actions sticky-actions">
-            <div class="action-meta">
-              <span id="recordMetaText">Origen: ingreso manual directo</span>
+      <main class="content-grid" id="contentGrid">
+        <section id="previewSection" class="panel form-panel" aria-label="Datos para generar el Formato 275">
+          <div class="panel-header">
+            <div>
+              <span class="eyebrow" id="previewEyebrow">Ingreso manual de datos</span>
+              <h3 id="previewTitle">Datos para generar el Formato 275</h3>
+              <p id="previewSubtitle" class="section-desc">Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.</p>
             </div>
-            <div class="action-buttons">
-              <button type="button" id="clearFieldsBtn" class="btn btn-ghost">Vaciar campos</button>
-              <button type="submit" id="generateBtn" class="btn btn-success">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Generar y descargar Formato 275 (.docx)
+            <div class="panel-header-tools">
+              <button type="button" id="toggleVarTagsBtn" class="btn btn-ghost btn-xs" aria-pressed="false" title="Mostrar u ocultar nombres técnicos de plantilla">
+                &lt;/&gt; Etiquetas
               </button>
             </div>
-          </footer>
-        </form>
-      </section>
-    </main>
+          </div>
+
+          <div class="progress-strip" id="progressStrip">
+            <div class="progress-meta">
+              <span id="progressLabel">Campos obligatorios completados: <strong>0 / 8</strong></span>
+              <span id="progressPercent" class="progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div id="validationBanner" class="banner hidden" role="status"></div>
+
+          <form id="previewForm" class="preview-form" novalidate>
+            <div id="fieldsContainer" class="fields-groups"></div>
+
+            <div id="incompleteConfirmBox" class="confirm-box hidden">
+              <label class="checkbox-label">
+                <input type="checkbox" id="allowIncompleteCheckbox" />
+                <span>Confirmo que revisé las alertas y deseo generar el Formato 275 aunque existan campos faltantes o ambiguos.</span>
+              </label>
+            </div>
+
+            <div id="syncToSheetsBox" class="sheets-sync-box hidden">
+              <label class="checkbox-label">
+                <input type="checkbox" id="syncToSheetsCheckbox" checked />
+                <span>Registrar automáticamente este trámite en la primera fila disponible de Google Sheets (<strong id="sheetsTargetLabel">Tramites - T-I-2026</strong>).</span>
+              </label>
+            </div>
+
+            <footer class="preview-actions sticky-actions">
+              <div class="action-meta">
+                <span id="recordMetaText">Origen: ingreso manual directo</span>
+              </div>
+              <div class="action-buttons">
+                <button type="button" id="clearFieldsBtn" class="btn btn-ghost">Limpiar</button>
+                <button type="submit" id="generateBtn" class="btn btn-success">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  Generar .docx
+                </button>
+              </div>
+            </footer>
+          </form>
+        </section>
+
+        <section id="historySection" class="panel history-panel" aria-label="Historial de documentos generados">
+          <div class="panel-header history-header">
+            <div>
+              <span class="eyebrow">Respaldo</span>
+              <h3>Historial <span class="muted-count">(<span id="historyCount">0</span>)</span></h3>
+              <p class="section-desc">
+                Busca, carga, descarga o elimina documentos emitidos.
+                <span id="historyRetentionNote">Los documentos se conservan automáticamente durante 40 días para liberar espacio.</span>
+              </p>
+            </div>
+            <div class="history-header-right">
+              <div id="historyStorageBadge" class="pill">Cargando historial...</div>
+              <button type="button" id="closeHistoryBtn" class="btn btn-ghost btn-sm mobile-only">Volver</button>
+            </div>
+          </div>
+
+          <form id="historySearchForm" class="search-form" autocomplete="off">
+            <label for="historySearchInput" class="sr-only">Buscar en el historial de documentos</label>
+            <div class="search-input-wrap">
+              <div class="input-icon-wrap">
+                <svg class="input-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input
+                  id="historySearchInput"
+                  type="search"
+                  placeholder="Buscar por nombre, cédula, ticket, trámite o sede..."
+                />
+              </div>
+              <button type="submit" id="historySearchBtn" class="btn btn-primary btn-sm">Buscar</button>
+              <button type="button" id="historyRefreshBtn" class="btn btn-ghost btn-sm">Ver todos</button>
+            </div>
+          </form>
+
+          <div id="historyStatusBanner" class="banner hidden" role="status"></div>
+          <div id="historyList" class="history-list"></div>
+        </section>
+      </main>
+    </div>
   </div>
 
   <script type="module" src="/static/app.js?v=__APP_VERSION__"></script>

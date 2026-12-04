@@ -441,7 +441,8 @@ async function loadHistoryIntoForm(docId) {
 
     renderFieldsForm(state.schemaFields);
     updateValidationUI();
-    closeHistoryView();
+    // En layout dashboard el historial queda visible; solo enfocamos el formulario.
+    if (window.matchMedia('(max-width: 1100px)').matches) closeHistoryView();
     els.previewForm.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch {
     showFeedback("danger", "Error de red", "No se pudo cargar el registro del historial.");
@@ -481,7 +482,7 @@ function createSelectControl(field) {
 
   const emptyOpt = document.createElement("option");
   emptyOpt.value = "";
-  emptyOpt.textContent = "-- Seleccionar --";
+  emptyOpt.textContent = "Seleccionar";
   select.appendChild(emptyOpt);
 
   const options = Array.isArray(field.options) ? field.options : [];
@@ -512,7 +513,7 @@ function createSelectControl(field) {
 
   const customInput = document.createElement("input");
   customInput.type = "text";
-  customInput.placeholder = `Escribir ${field.label}...`;
+  customInput.placeholder = "";
 
   const backBtn = document.createElement("button");
   backBtn.type = "button";
@@ -925,27 +926,37 @@ async function handleGenerateDocx(event) {
 
 function openHistoryView() {
   els.historySection.classList.remove("hidden");
-  els.previewSection.classList.add("hidden");
-  els.toggleHistoryBtn.setAttribute("aria-expanded", "true");
+  if (els.toggleHistoryBtn) { els.toggleHistoryBtn.setAttribute("aria-expanded", "true"); els.toggleHistoryBtn.classList.add("active"); }
   loadHistory(els.historySearchInput.value);
-  els.historySearchInput.focus();
 }
 
 function closeHistoryView() {
   els.historySection.classList.add("hidden");
-  els.previewSection.classList.remove("hidden");
-  els.toggleHistoryBtn.setAttribute("aria-expanded", "false");
+  if (els.toggleHistoryBtn) { if (els.toggleHistoryBtn) els.toggleHistoryBtn.setAttribute("aria-expanded", "true"); els.toggleHistoryBtn.classList.remove("active"); }
 }
 
-els.toggleHistoryBtn.addEventListener("click", () => {
-  if (els.historySection.classList.contains("hidden")) {
-    openHistoryView();
-  } else {
-    closeHistoryView();
-  }
-});
+if (els.toggleHistoryBtn) {
+  els.toggleHistoryBtn.addEventListener("click", () => {
+    // En dashboard, historial es visible por defecto; en m?vil act?a como toggle.
+    if (window.matchMedia('(max-width: 1100px)').matches) {
+      if (els.historySection.classList.contains("hidden")) openHistoryView(); else closeHistoryView();
+    } else {
+      openHistoryView();
+      els.historySection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+}
 
-els.closeHistoryBtn.addEventListener("click", closeHistoryView);
+if (els.closeHistoryBtn) {
+  els.closeHistoryBtn.addEventListener("click", closeHistoryView);
+}
+
+const navFormBtn = document.getElementById("navFormBtn");
+if (navFormBtn) {
+  navFormBtn.addEventListener("click", () => {
+    els.previewSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
 
 if (els.toggleVarTagsBtn) {
   els.toggleVarTagsBtn.addEventListener("click", () => {
