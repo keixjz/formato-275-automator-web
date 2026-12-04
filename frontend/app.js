@@ -441,8 +441,7 @@ async function loadHistoryIntoForm(docId) {
 
     renderFieldsForm(state.schemaFields);
     updateValidationUI();
-    // En layout dashboard el historial queda visible; solo enfocamos el formulario.
-    if (window.matchMedia('(max-width: 1100px)').matches) closeHistoryView();
+    closeHistoryView();
     els.previewForm.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch {
     showFeedback("danger", "Error de red", "No se pudo cargar el registro del historial.");
@@ -926,23 +925,27 @@ async function handleGenerateDocx(event) {
 
 function openHistoryView() {
   els.historySection.classList.remove("hidden");
+  els.previewSection.classList.add("hidden");
   if (els.toggleHistoryBtn) { els.toggleHistoryBtn.setAttribute("aria-expanded", "true"); els.toggleHistoryBtn.classList.add("active"); }
+  const navFormBtn = document.getElementById("navFormBtn");
+  if (navFormBtn) navFormBtn.classList.remove("active");
   loadHistory(els.historySearchInput.value);
 }
 
 function closeHistoryView() {
   els.historySection.classList.add("hidden");
-  if (els.toggleHistoryBtn) { if (els.toggleHistoryBtn) els.toggleHistoryBtn.setAttribute("aria-expanded", "true"); els.toggleHistoryBtn.classList.remove("active"); }
+  els.previewSection.classList.remove("hidden");
+  if (els.toggleHistoryBtn) { els.toggleHistoryBtn.setAttribute("aria-expanded", "false"); els.toggleHistoryBtn.classList.remove("active"); }
+  const navFormBtn = document.getElementById("navFormBtn");
+  if (navFormBtn) navFormBtn.classList.add("active");
 }
 
 if (els.toggleHistoryBtn) {
   els.toggleHistoryBtn.addEventListener("click", () => {
-    // En dashboard, historial es visible por defecto; en m?vil act?a como toggle.
-    if (window.matchMedia('(max-width: 1100px)').matches) {
-      if (els.historySection.classList.contains("hidden")) openHistoryView(); else closeHistoryView();
-    } else {
+    if (els.historySection.classList.contains("hidden")) {
       openHistoryView();
-      els.historySection.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      closeHistoryView();
     }
   });
 }
@@ -954,6 +957,7 @@ if (els.closeHistoryBtn) {
 const navFormBtn = document.getElementById("navFormBtn");
 if (navFormBtn) {
   navFormBtn.addEventListener("click", () => {
+    closeHistoryView();
     els.previewSection?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 }

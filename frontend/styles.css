@@ -130,7 +130,7 @@ svg { flex-shrink: 0; }
 /* Content grid */
 .content-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr);
+  grid-template-columns: 1fr;
   gap: 20px;
   align-items: start;
 }
