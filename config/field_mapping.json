@@ -555,42 +555,42 @@
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Los campos de materia/instructor/grupo aplican si el trámite lo requiere. Sede de Cambio se marca N/A."
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
     },
     "Reparacion": {
       "not_applicable": [
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Los campos de materia/instructor/grupo aplican si el trámite lo requiere. Sede de Cambio se marca N/A."
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
     },
     "Repitencia": {
       "not_applicable": [
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Los campos de materia/instructor/grupo aplican si el trámite lo requiere. Sede de Cambio se marca N/A."
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
     },
     "Practica": {
       "not_applicable": [
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Los campos de materia/instructor/grupo aplican si el trámite lo requiere. Sede de Cambio se marca N/A."
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
     },
     "Reingreso": {
       "not_applicable": [
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Los campos de materia/instructor/grupo aplican si el trámite lo requiere. Sede de Cambio se marca N/A."
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
     },
     "Actividad Practica": {
       "not_applicable": [
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Los campos de materia/instructor/grupo aplican si el trámite lo requiere. Sede de Cambio se marca N/A."
+      "note": "Los campos de materia/instructor/grupo aplican si el tr?mite lo requiere. Sede de Cambio se marca N/A."
     },
     "Cambio de grupo": {
       "not_applicable": [
@@ -645,7 +645,7 @@
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Este trámite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
     },
     "Transferencia de Pedido": {
       "not_applicable": [
@@ -656,7 +656,7 @@
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Este trámite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
     },
     "Reconversion de Pedido": {
       "not_applicable": [
@@ -667,7 +667,7 @@
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Este trámite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
     },
     "Constancia": {
       "not_applicable": [
@@ -678,7 +678,7 @@
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Este trámite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
     },
     "Cambio de inicio": {
       "not_applicable": [
@@ -689,7 +689,7 @@
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Este trámite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
     },
     "Carta de Pasantias": {
       "not_applicable": [
@@ -700,7 +700,7 @@
         "sede_cambio"
       ],
       "copy_from": {},
-      "note": "Este trámite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
+      "note": "Este tr?mite normalmente usa N/A en materia, instructor, fecha tentativa, grupo y sede de cambio."
     }
   }
 }
