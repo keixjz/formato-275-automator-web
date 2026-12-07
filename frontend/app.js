@@ -184,15 +184,15 @@ function saveDefaultsFromCurrent() {
   saveJSONStorage(DEFAULTS_STORAGE_KEY, out);
   updateDefaultsUI();
   showFeedback("ok", "Predeterminados guardados", Object.keys(out).length
-    ? "Los valores actuales se precargar?n al crear un documento nuevo."
-    : "No hab?a valores para guardar; se limpiaron los predeterminados.");
+    "Los valores actuales se precargarán al crear un documento nuevo."
+    : "No había valores para guardar; se limpiaron los predeterminados.");
 }
 
 function clearDefaults() {
   state.defaults = {};
   removeStorage(DEFAULTS_STORAGE_KEY);
   updateDefaultsUI();
-  showFeedback("ok", "Predeterminados eliminados", "Los nuevos documentos empezar?n en blanco.");
+  showFeedback("ok", "Predeterminados eliminados", "Los nuevos documentos empezarán en blanco.");
 }
 
 function applyDefaultsToState() {
@@ -259,7 +259,7 @@ function syncHistoryTramiteFilterOptions() {
     if (v) values.add(v);
   });
   const sorted = Array.from(values).sort((a,b) => a.localeCompare(b, "es"));
-  els.historyTramiteFilter.innerHTML = '<option value="">Todos los tr?mites</option>' +
+  els.historyTramiteFilter.innerHTML = '<option value="">Todos los trámites</option>' +
     sorted.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
   if (sorted.includes(current)) els.historyTramiteFilter.value = current;
 }
@@ -507,7 +507,7 @@ async function loadFieldSchema() {
     maybeShowDraftBanner();
     syncHistoryTramiteFilterOptions();
   } catch {
-    showFeedback("danger", "Error de conexi?n", "No se pudo cargar la configuraci?n de campos.");
+    showFeedback("danger", "Error de conexión", "No se pudo cargar la configuración de campos.");
   }
 }
 
@@ -525,7 +525,7 @@ function enterManualMode(opts = {}) {
   els.previewEyebrow.textContent = "Ingreso manual de datos";
   els.previewTitle.textContent = "Datos para generar el Formato 275";
   els.previewSubtitle.textContent =
-    "Completa los campos del tr?mite y genera el Word (.docx) listo para imprimir o enviar.";
+    "Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.";
   els.recordMetaText.textContent = state.defaults && Object.keys(state.defaults).length
     ? "Origen: ingreso manual (con valores predeterminados)"
     : "Origen: ingreso manual directo";
@@ -583,18 +583,18 @@ async function loadHistory(query = "") {
       els.historyBtnCount.textContent = String(state.historyItems.length);
     }
     if (els.historyRetentionNote && data.retention_days > 0) {
-      els.historyRetentionNote.textContent = `Los documentos se conservan autom?ticamente por ${data.retention_days} d?as y luego se eliminan para liberar espacio.`;
+      els.historyRetentionNote.textContent = `Los documentos se conservan automáticamente por ${data.retention_days} días y luego se eliminan para liberar espacio.`;
     }
     els.historyStorageBadge.className =
       data.storage_backend === "github" ? "pill pill-ok" : "pill";
     els.historyStorageBadge.textContent =
-      data.storage_backend === "github" ? "Almac?n: GitHub privado" : "Almac?n: local";
+      data.storage_backend === "github" ? "Almacén: GitHub privado" : "Almacén: local";
 
     syncHistoryTramiteFilterOptions();
     renderHistoryList(filtered, q);
   } catch {
     els.historyStorageBadge.className = "pill pill-danger";
-    els.historyStorageBadge.textContent = "Sin conexi?n";
+    els.historyStorageBadge.textContent = "Sin conexión";
     els.historyList.innerHTML =
       '<div class="history-empty">No se pudo conectar con el servidor para cargar el historial.</div>';
   } finally {
@@ -610,7 +610,7 @@ function renderHistoryList(items, query) {
     if (safeQuery || hasFilters) {
       els.historyList.innerHTML = `<div class="history-empty">No se encontraron documentos con los filtros seleccionados.</div>`;
     } else {
-      els.historyList.innerHTML = '<div class="history-empty">A?n no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
+      els.historyList.innerHTML = '<div class="history-empty">Aún no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
     }
     return;
   }
@@ -709,7 +709,7 @@ async function loadHistoryIntoForm(docId) {
 
 async function deleteHistoryItem(docId, btn) {
   if (!docId) return;
-  const ok = window.confirm("?Eliminar este registro del historial? Esta acci?n no se puede deshacer.");
+  const ok = window.confirm("¿Eliminar este registro del historial? Esta acción no se puede deshacer.");
   if (!ok) return;
   const original = btn.textContent;
   btn.disabled = true;
@@ -1161,7 +1161,7 @@ async function handleGenerateDocx(event) {
     }
 
         if (historySaved) {
-      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almac?n local";
+      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almacén local";
       const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
       clearDraft();
       showFeedback(
