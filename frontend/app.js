@@ -379,7 +379,8 @@ const state = {
   historyItems: [],
   loadedHistoryId: null,
   draft: null,
-  defaults: {}
+  defaults: {},
+  pending275Source: null
 };
 
 const els = {
@@ -426,6 +427,9 @@ const els = {
   syncToSheetsBox: document.getElementById("syncToSheetsBox"),
   syncToSheetsCheckbox: document.getElementById("syncToSheetsCheckbox"),
   sheetsTargetLabel: document.getElementById("sheetsTargetLabel"),
+  generateBothBox: document.getElementById("generateBothBox"),
+  generateBothFormatLabel: document.getElementById("generateBothFormatLabel"),
+  backTo275Btn: document.getElementById("backTo275Btn"),
   recordMetaText: document.getElementById("recordMetaText"),
   clearFieldsBtn: document.getElementById("clearFieldsBtn"),
   generateBtn: document.getElementById("generateBtn"),
@@ -666,12 +670,66 @@ function applyCarryOverToCurrentForm(carryOver) {
   });
 }
 
+const GENERATE_ICON_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+
+function isCombined275And5000Active() {
+  return state.docType !== "275" && Boolean(state.pending275Source && state.pending275Source.fields);
+}
+
+function updateGenerateBundleUI() {
+  const combined = isCombined275And5000Active();
+  if (els.generateBothBox) els.generateBothBox.classList.toggle("hidden", !combined);
+  if (els.generateBothFormatLabel) els.generateBothFormatLabel.textContent = currentDocType().label;
+  if (els.generateBtn && !els.generateBtn.dataset.loading) {
+    const label = combined ? "Generar ambos (275 y 5000)" : "Generar .docx";
+    els.generateBtn.innerHTML = `${GENERATE_ICON_SVG} ${label}`;
+  }
+}
+
+function buildSynced275FieldsForBundle(pendingFields, current5000Values) {
+  const merged = { ...(pendingFields || {}) };
+  const curr = current5000Values || {};
+  const syncPair = [
+    ["apellidos_nombres", "nombre_estudiante"],
+    ["cedula_identidad", "cedula_identidad"],
+    ["numero_ticket", "numero_ticket"],
+    ["fecha_ticket", "fecha_ticket"],
+    ["grupo_actual", "grupo"],
+    ["planificador_responsable", "firmante"],
+  ];
+  syncPair.forEach(([target275, src5000]) => {
+    const v = String(curr[src5000] ?? "").trim();
+    if (v) merged[target275] = v;
+  });
+  return merged;
+}
+
 async function goTo5000From275() {
   if (state.docType !== "275" || !isRetiroTemporalSelected()) return;
   clearFeedback();
+  const pending275Source = {
+    fields: { ...state.editedValues },
+    syncToSheets: els.syncToSheetsCheckbox ? Boolean(els.syncToSheetsCheckbox.checked) : true,
+    allowIncomplete: Boolean(els.allowIncompleteCheckbox?.checked),
+  };
   const targetDocType = resolve5000DocTypeFrom275(state.editedValues);
   const carryOver = build5000CarryOverFrom275(state.editedValues);
-  await switchDocumentType(targetDocType, { carryOverFrom275: carryOver });
+  await switchDocumentType(targetDocType, { carryOverFrom275: carryOver, pending275Source });
+}
+
+async function backTo275FromBundle() {
+  const pending = state.pending275Source;
+  if (!pending) {
+    await switchDocumentType("275");
+    return;
+  }
+  const mergedFields = buildSynced275FieldsForBundle(pending.fields, state.editedValues);
+  await switchDocumentType("275", {
+    restorePending275: {
+      ...pending,
+      fields: mergedFields,
+    },
+  });
 }
 
 function applyDocTypeToUI() {
@@ -691,6 +749,7 @@ function applyDocTypeToUI() {
       : "Historial privado (sin Sheets)";
   }
   updateNextFormatButtonVisibility();
+  updateGenerateBundleUI();
 }
 
 async function loadDocumentTypes() {
@@ -722,6 +781,12 @@ async function switchDocumentType(docType, opts = {}) {
   if (!isValid || (id === state.docType && !opts.force)) return;
 
   if (state.schemaFields.length && !state.loadedHistoryId) saveDraftNow();
+  if (opts.pending275Source) {
+    state.pending275Source = opts.pending275Source;
+  } else if (id === "275" || opts.clearPending275) {
+    state.pending275Source = null;
+  }
+
   state.docType = id;
   saveJSONStorage(DOC_TYPE_STORAGE_KEY, id);
   hideDraftBanner();
@@ -734,12 +799,26 @@ async function switchDocumentType(docType, opts = {}) {
     applyCarryOverToCurrentForm(opts.carryOverFrom275);
     saveDraftNow();
     updateValidationUI();
-    els.recordMetaText.textContent = "Sincronizado desde Formato 275 (Retiro Temporal) · Solo ajusta las materias";
+    els.recordMetaText.textContent = "Sincronizado desde Formato 275 (Retiro Temporal) · Al generar se descargan ambos";
     showFeedback(
       "ok",
       "Datos sincronizados desde el Formato 275",
-      "Los datos repetidos del alumno se completaron automáticamente. Solo ajusta las materias correspondientes y genera el .docx."
+      'Los datos repetidos del alumno se completaron automáticamente. Solo ajusta las materias correspondientes; al pulsar "Generar ambos (275 y 5000)" se descargarán los dos documentos.'
     );
+    els.previewSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (opts.restorePending275) {
+    enterManualMode();
+    Object.entries(opts.restorePending275.fields || {}).forEach(([k, v]) => {
+      if (state.schemaFields.some((f) => f.key === k)) {
+        setFieldValue(k, v);
+      }
+    });
+    if (els.syncToSheetsCheckbox) {
+      els.syncToSheetsCheckbox.checked = Boolean(opts.restorePending275.syncToSheets);
+    }
+    state.activeTramite = state.editedValues.nombre_tramite || state.editedValues.caso || "";
+    updateValidationUI();
+    saveDraftNow();
     els.previewSection?.scrollIntoView({ behavior: "smooth", block: "start" });
   } else {
     if (!opts.keepValues) enterManualMode();
@@ -771,18 +850,45 @@ function enterManualMode(opts = {}) {
   if (!opts.preserveDraftBanner) hideDraftBanner();
 }
 
-function showFeedback(type, title, message) {
+let _feedbackBlobUrls = [];
+
+function revokeFeedbackBlobUrls() {
+  _feedbackBlobUrls.forEach((u) => {
+    try { URL.revokeObjectURL(u); } catch { /* ignore */ }
+  });
+  _feedbackBlobUrls = [];
+}
+
+function showFeedback(type, title, message, downloadLinks = []) {
+  revokeFeedbackBlobUrls();
+  const validLinks = Array.isArray(downloadLinks)
+    ? downloadLinks.filter((d) => d && d.url && d.filename)
+    : [];
+  validLinks.forEach((d) => {
+    if (String(d.url).startsWith("blob:")) _feedbackBlobUrls.push(d.url);
+  });
+  const actionsHtml = validLinks.length
+    ? `<div class="draft-banner-actions" style="margin-top:10px">${validLinks
+        .map(
+          (d) =>
+            `<a class="btn btn-primary btn-xs" href="${escapeHtml(d.url)}" download="${escapeHtml(d.filename)}">${escapeHtml(d.label || d.filename)}</a>`
+        )
+        .join("")}</div>`
+    : "";
+
   els.feedbackSection.className = "card empty-state";
   els.feedbackSection.innerHTML = `
     <div class="banner banner-${type}" style="margin-bottom:0">
       <strong>${escapeHtml(title)}</strong><br/>
       <span>${escapeHtml(message)}</span>
+      ${actionsHtml}
     </div>
   `;
   els.feedbackSection.classList.remove("hidden");
 }
 
 function clearFeedback() {
+  revokeFeedbackBlobUrls();
   els.feedbackSection.classList.add("hidden");
   els.feedbackSection.innerHTML = "";
 }
@@ -917,9 +1023,10 @@ async function loadHistoryIntoForm(docId) {
       return;
     }
 
+    state.pending275Source = null;
     const wantedType = String(detail.doc_type || "275");
     if (wantedType !== state.docType) {
-      await switchDocumentType(wantedType, { keepValues: true });
+      await switchDocumentType(wantedType, { keepValues: true, clearPending275: true });
     }
 
     state.loadedHistoryId = detail.id;
@@ -1342,6 +1449,54 @@ function updateValidationUI() {
   els.generateBtn.disabled = !els.allowIncompleteCheckbox.checked;
 }
 
+function triggerDocxDownload(blob, filename, keepUrl = false) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  if (!keepUrl) {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return url;
+}
+
+async function requestGenerateDocx(docType, fields, allowIncomplete, syncToSheets) {
+  const res = await fetch(`/api/documents/${encodeURIComponent(docType)}/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      record_id: null,
+      fields,
+      allow_incomplete: Boolean(allowIncomplete),
+      sync_to_sheets: Boolean(syncToSheets)
+    })
+  });
+
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    const msg = typeof errData.detail === "string"
+      ? errData.detail
+      : errData.detail?.message || "No se pudo generar el documento.";
+    return { ok: false, errorMessage: msg };
+  }
+
+  const blob = await res.blob();
+  return {
+    ok: true,
+    blob,
+    filename: res.headers.get("X-Generated-Filename") || `${docType}.docx`,
+    historySaved: res.headers.get("X-History-Saved") === "true",
+    historyBackend: res.headers.get("X-History-Backend") || "local",
+    historyError: res.headers.get("X-History-Error"),
+    sheetsSynced: res.headers.get("X-Sheets-Synced"),
+    sheetsRow: res.headers.get("X-Sheets-Row"),
+    sheetsError: res.headers.get("X-Sheets-Error")
+  };
+}
+
 async function handleGenerateDocx(event) {
   event.preventDefault();
   clearFeedback();
@@ -1355,84 +1510,140 @@ async function handleGenerateDocx(event) {
     return;
   }
 
+  const combined = isCombined275And5000Active();
   els.generateBtn.disabled = true;
-  const originalBtnHtml = els.generateBtn.innerHTML;
-  els.generateBtn.textContent = "Generando y guardando .docx...";
+  els.generateBtn.dataset.loading = "1";
+  els.generateBtn.textContent = combined
+    ? "Generando y guardando 275 + 5000..."
+    : "Generando y guardando .docx...";
 
   try {
-    const supportsSheets = Boolean(currentDocType().sync_to_sheets);
-    const res = await fetch(`/api/documents/${encodeURIComponent(state.docType)}/generate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        record_id: null,
-        fields: state.editedValues,
-        allow_incomplete: Boolean(els.allowIncompleteCheckbox.checked),
-        sync_to_sheets: supportsSheets && els.syncToSheetsCheckbox
-          ? Boolean(els.syncToSheetsCheckbox.checked)
-          : false
-      })
-    });
+    if (combined) {
+      const pending = state.pending275Source;
+      const fields275 = buildSynced275FieldsForBundle(pending.fields, state.editedValues);
+      const allowIncomplete275 = Boolean(pending.allowIncomplete || els.allowIncompleteCheckbox.checked);
 
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const msg = typeof errData.detail === "string"
-        ? errData.detail
-        : errData.detail?.message || "No se pudo generar el documento.";
-      showFeedback("danger", `Error al generar ${currentDocType().label}`, msg);
+      const res275 = await requestGenerateDocx("275", fields275, allowIncomplete275, pending.syncToSheets);
+      if (!res275.ok) {
+        showFeedback(
+          "danger",
+          "No se pudo generar el Formato 275",
+          `${res275.errorMessage} Usa "← Volver al 275" para completar o revisar los campos del Formato 275.`
+        );
+        return;
+      }
+
+      const url275 = triggerDocxDownload(res275.blob, res275.filename, true);
+      await new Promise((resolve) => setTimeout(resolve, 350));
+
+      const res5000 = await requestGenerateDocx(
+        state.docType,
+        state.editedValues,
+        Boolean(els.allowIncompleteCheckbox.checked),
+        false
+      );
+      if (!res5000.ok) {
+        showFeedback(
+          "warning",
+          `Formato 275 descargado, pero falló ${currentDocType().label}`,
+          `Se descargó "${res275.filename}", pero ocurrió un error al generar el 5000: ${res5000.errorMessage}`,
+          [{ label: "Descargar Formato 275 (.docx)", filename: res275.filename, url: url275 }]
+        );
+        await loadHistory(els.historySearchInput.value);
+        return;
+      }
+
+      const url5000 = triggerDocxDownload(res5000.blob, res5000.filename, true);
+      clearDraft();
+      removeStorage(STORAGE_KEYS_BY_DOC_TYPE["275"].draft);
+
+      const extraNotes = [];
+      if (res275.sheetsSynced === "true") {
+        extraNotes.push(
+          res275.sheetsRow ? `y registrado en Google Sheets (fila ${res275.sheetsRow})` : "y registrado en Google Sheets"
+        );
+      } else if (res275.sheetsSynced === "false" && res275.sheetsError) {
+        extraNotes.push(`(aviso Sheets: ${decodeURIComponent(res275.sheetsError)})`);
+      }
+
+      const bothSaved = res275.historySaved && res5000.historySaved;
+      const targetLabel = res275.historyBackend === "github" || res5000.historyBackend === "github"
+        ? "GitHub privado"
+        : "almacén local";
+      const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
+      const downloadButtons = [
+        { label: "Descargar Formato 275 (.docx)", filename: res275.filename, url: url275 },
+        { label: `Descargar ${docTypeBadgeText(state.docType)} (.docx)`, filename: res5000.filename, url: url5000 }
+      ];
+
+      if (bothSaved) {
+        showFeedback(
+          "ok",
+          `Ambos documentos generados y guardados (275 + ${currentDocType().label})`,
+          `Se descargaron "${res275.filename}" y "${res5000.filename}", ambos respaldados en el historial (${targetLabel})${sheetsText}.`,
+          downloadButtons
+        );
+      } else {
+        const errs = [res275.historyError, res5000.historyError].filter(Boolean).map(decodeURIComponent);
+        showFeedback(
+          "warning",
+          "Ambos documentos descargados (con aviso en historial)",
+          `Se descargaron "${res275.filename}" y "${res5000.filename}"${sheetsText}. Aviso historial: ${errs.join("; ") || "sin respaldo completo"}.`,
+          downloadButtons
+        );
+      }
+      await loadHistory(els.historySearchInput.value);
       return;
     }
 
-    const blob = await res.blob();
-    const filename = res.headers.get("X-Generated-Filename") || `${state.docType}.docx`;
-    const historySaved = res.headers.get("X-History-Saved") === "true";
-    const historyBackend = res.headers.get("X-History-Backend") || "local";
-    const historyError = res.headers.get("X-History-Error");
-    const sheetsSynced = res.headers.get("X-Sheets-Synced");
-    const sheetsRow = res.headers.get("X-Sheets-Row");
-    const sheetsError = res.headers.get("X-Sheets-Error");
+    const supportsSheets = Boolean(currentDocType().sync_to_sheets);
+    const result = await requestGenerateDocx(
+      state.docType,
+      state.editedValues,
+      Boolean(els.allowIncompleteCheckbox.checked),
+      supportsSheets && els.syncToSheetsCheckbox ? Boolean(els.syncToSheetsCheckbox.checked) : false
+    );
 
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-
-    const extraNotes = [];
-    if (sheetsSynced === "true") {
-      extraNotes.push(
-        sheetsRow ? `y agregado a Google Sheets (fila ${sheetsRow})` : "y agregado a Google Sheets"
-      );
-    } else if (sheetsSynced === "false" && sheetsError) {
-      extraNotes.push(`(aviso Sheets: ${decodeURIComponent(sheetsError)})`);
+    if (!result.ok) {
+      showFeedback("danger", `Error al generar ${currentDocType().label}`, result.errorMessage);
+      return;
     }
 
-        if (historySaved) {
-      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almacén local";
+    triggerDocxDownload(result.blob, result.filename);
+
+    const extraNotes = [];
+    if (result.sheetsSynced === "true") {
+      extraNotes.push(
+        result.sheetsRow ? `y agregado a Google Sheets (fila ${result.sheetsRow})` : "y agregado a Google Sheets"
+      );
+    } else if (result.sheetsSynced === "false" && result.sheetsError) {
+      extraNotes.push(`(aviso Sheets: ${decodeURIComponent(result.sheetsError)})`);
+    }
+
+    if (result.historySaved) {
+      const targetLabel = result.historyBackend === "github" ? "GitHub privado" : "almacén local";
       const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
       clearDraft();
       showFeedback(
         "ok",
         `${currentDocType().label} generado y guardado`,
-        `Se descargó "${filename}", quedó respaldado en el historial (${targetLabel})${sheetsText}.`
+        `Se descargó "${result.filename}", quedó respaldado en el historial (${targetLabel})${sheetsText}.`
       );
       await loadHistory(els.historySearchInput.value);
     } else {
-      const reason = historyError ? decodeURIComponent(historyError) : "error desconocido";
+      const reason = result.historyError ? decodeURIComponent(result.historyError) : "error desconocido";
       const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
       showFeedback(
         "warning",
         "Documento descargado (sin respaldo en historial)",
-        `Se descargó "${filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
+        `Se descargó "${result.filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
       );
     }
   } catch {
     showFeedback("danger", "Error de red", "No se pudo descargar el documento Word.");
   } finally {
-    els.generateBtn.innerHTML = originalBtnHtml;
+    delete els.generateBtn.dataset.loading;
+    updateGenerateBundleUI();
     updateValidationUI();
   }
 }
@@ -1499,6 +1710,7 @@ els.allowIncompleteCheckbox.addEventListener("change", () => {
 });
 
 els.clearFieldsBtn.addEventListener("click", () => {
+  state.pending275Source = null;
   clearFeedback();
   clearDraft();
   enterManualMode();
@@ -1561,6 +1773,9 @@ if (els.docTypeDropdownBtn) {
 }
 if (els.nextTo5000Btn) {
   els.nextTo5000Btn.addEventListener("click", goTo5000From275);
+}
+if (els.backTo275Btn) {
+  els.backTo275Btn.addEventListener("click", backTo275FromBundle);
 }
 if (els.historyDocTypeFilter) {
   els.historyDocTypeFilter.addEventListener("change", refreshHistoryWithFilters);

@@ -826,6 +826,8 @@ def test_frontend_exposes_next_to_5000_sync_for_retiro_temporal(test_client: Tes
     assert index_res.status_code == 200
     assert 'id="saveDefaultsBtn"' not in index_res.text
     assert 'id="clearDefaultsBtn"' not in index_res.text
+    assert 'id="generateBothBox"' in index_res.text
+    assert 'id="backTo275Btn"' in index_res.text
     clear_idx = index_res.text.index('id="clearFieldsBtn"')
     next_idx = index_res.text.index('id="nextTo5000Btn"')
     gen_idx = index_res.text.index('id="generateBtn"')
@@ -837,6 +839,8 @@ def test_frontend_exposes_next_to_5000_sync_for_retiro_temporal(test_client: Tes
     assert "resolve5000DocTypeFrom275" in js_res.text
     assert "build5000CarryOverFrom275" in js_res.text
     assert "goTo5000From275" in js_res.text
+    assert "isCombined275And5000Active" in js_res.text
+    assert "Generar ambos (275 y 5000)" in js_res.text
 
 
 def _ppa_fields() -> dict[str, str]:
