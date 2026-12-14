@@ -1,0 +1,281 @@
+{
+  "source": {
+    "table_name": "solicitudes_ppa",
+    "id_column": "ID",
+    "display_var": "nombre_estudiante",
+    "subtitle_vars": [
+      "cedula_identidad",
+      "numero_ticket",
+      "fecha_ticket",
+      "grupo"
+    ],
+    "search_columns": [
+      "Apellidos y Nombres",
+      "Cedula de indentidad",
+      "Numero de Ticket",
+      "ID"
+    ],
+    "order_by": ""
+  },
+  "validation": {
+    "ambiguous_values": [
+      "PENDIENTE",
+      "POR DEFINIR",
+      "SIN DATO",
+      "DESCONOCIDO",
+      "-",
+      "--",
+      "?"
+    ],
+    "not_applicable_values": [
+      "N/A",
+      "N.A.",
+      "NA",
+      "N-A",
+      "NO APLICA",
+      "NO APLICA.",
+      "NO APLICA "
+    ]
+  },
+  "fields": [
+    {
+      "template_var": "nombre_estudiante",
+      "db_column": "Apellidos y Nombres",
+      "label": "Nombre y apellidos del estudiante",
+      "group": "Datos del retiro PPA",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. Crismaiglis Valentina Almao Mogollón",
+      "aliases": []
+    },
+    {
+      "template_var": "cedula_identidad",
+      "db_column": "Cedula de indentidad",
+      "label": "Cédula de identidad",
+      "group": "Datos del retiro PPA",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. 32.339.269",
+      "aliases": []
+    },
+    {
+      "template_var": "numero_ticket",
+      "db_column": "Numero de Ticket",
+      "label": "Número de ticket",
+      "group": "Datos del retiro PPA",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. 7948",
+      "aliases": []
+    },
+    {
+      "template_var": "fecha_ticket",
+      "db_column": "Fecha del ticket",
+      "label": "Fecha del ticket",
+      "group": "Datos del retiro PPA",
+      "type": "date",
+      "format": "date_long_es_lower",
+      "required": true,
+      "placeholder": "Ej. 10/12/2026",
+      "aliases": []
+    },
+    {
+      "template_var": "grupo",
+      "db_column": "Grupo Actual",
+      "label": "Grupo al que corresponde",
+      "group": "Datos del retiro PPA",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. PPA-26-MJ-CD-BRM",
+      "aliases": []
+    },
+    {
+      "template_var": "firmante",
+      "db_column": "Firmante",
+      "label": "Firmante",
+      "group": "Datos del retiro PPA",
+      "type": "text",
+      "required": true,
+      "default": "",
+      "options": [
+        "Andrea Chacín",
+        "Camila Gimenez",
+        "Carlos Torres",
+        "Daiberson Segura",
+        "Daniel Amaro",
+        "Daniela Sanchez",
+        "Darianny Gallardo",
+        "Derek Mendoza",
+        "Eduardo Rodríguez",
+        "Emanuel Suarez",
+        "Emilio Torrealba",
+        "Estefany Rivero",
+        "Frederick Castillo",
+        "Irianneth Leon",
+        "Jesus Gonzalez",
+        "Jesus Rodriguez",
+        "Jose Fabian Colina",
+        "Keiler Rojas",
+        "Kelvin Paredes",
+        "Luisana Contreras",
+        "Manuel Luna",
+        "Melany Torrealba",
+        "Mileidys Escalona",
+        "Olmar Zerpa",
+        "Rodolfo Loyo",
+        "Valentina Valera",
+        "Valery Espinoza",
+        "Victor Colmenarez",
+        "Victoria Mejias"
+      ],
+      "placeholder": "Ej. Planificador responsable (Keiler Rojas, etc.)",
+      "aliases": []
+    },
+    {
+      "template_var": "fecha_emision",
+      "db_column": "Fecha De Emision",
+      "label": "Fecha de emisión",
+      "group": "Datos del retiro PPA",
+      "type": "date",
+      "format": "date_long_es_del",
+      "required": false,
+      "auto_today": true,
+      "hidden": true,
+      "placeholder": "Se genera automáticamente con la fecha actual",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_01",
+      "db_column": "Aerodinamica",
+      "label": "Aerodinámica (*)",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_02",
+      "db_column": "Sistemas y Equipos de Aeronaves",
+      "label": "Sistemas y Equipos de Aeronaves (*)",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_03",
+      "db_column": "Motores",
+      "label": "Motores",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_04",
+      "db_column": "Mantenimiento Aeronautico",
+      "label": "Mantenimiento Aeronáutico",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_05",
+      "db_column": "Navegacion Visual",
+      "label": "Navegación Visual",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_06",
+      "db_column": "Unidades de Media",
+      "label": "Unidades de Media",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_07",
+      "db_column": "Normativa y Reglamentaciones",
+      "label": "Normativa y Reglamentaciones (*)",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_08",
+      "db_column": "Radiocomunicaciones",
+      "label": "Radiocomunicaciones",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_09",
+      "db_column": "Factores Humanos",
+      "label": "Factores Humanos",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_10",
+      "db_column": "Seguridad Aerea",
+      "label": "Seguridad Aérea",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_11",
+      "db_column": "Supervivencia",
+      "label": "Supervivencia",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_12",
+      "db_column": "Procedimientos Operacionales",
+      "label": "Procedimientos Operacionales (*)",
+      "group": "Materias del curso PPA",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    }
+  ],
+  "tramite_profiles": {}
+}

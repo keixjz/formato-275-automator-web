@@ -27,10 +27,16 @@ const THEME_STORAGE_KEY = "f275:theme";
 const STORAGE_KEYS_BY_DOC_TYPE = {
   "275": { draft: "f275:draft:v1", defaults: "f275:defaults:v1" },
   "5000_tdc": { draft: "f5000tdc:draft:v1", defaults: "f5000tdc:defaults:v1" },
+  "5000_ppa": { draft: "f5000ppa:draft:v1", defaults: "f5000ppa:defaults:v1" },
+  "5000_tma": { draft: "f5000tma:draft:v1", defaults: "f5000tma:defaults:v1" },
+  "5000_ing": { draft: "f5000ing:draft:v1", defaults: "f5000ing:defaults:v1" },
 };
 
 function storageKeys() {
-  return STORAGE_KEYS_BY_DOC_TYPE[state.docType] || STORAGE_KEYS_BY_DOC_TYPE["275"];
+  return STORAGE_KEYS_BY_DOC_TYPE[state.docType] || {
+    draft: `f:${state.docType}:draft:v1`,
+    defaults: `f:${state.docType}:defaults:v1`,
+  };
 }
 
 let _draftSaveTimer = null;
@@ -63,6 +69,9 @@ function normText(text) {
 const FALLBACK_DOC_TYPES = [
   { id: "275", label: "Formato 275", sync_to_sheets: true },
   { id: "5000_tdc", label: "Formato 5000 - Tripulante de Cabina (TDC)", sync_to_sheets: false },
+  { id: "5000_ppa", label: "Formato 5000 - Piloto Privado (PPA)", sync_to_sheets: false },
+  { id: "5000_tma", label: "Formato 5000 - Técnico de Mantenimiento Aeronáutico (TMA)", sync_to_sheets: false },
+  { id: "5000_ing", label: "Formato 5000 - Inglés (ING)", sync_to_sheets: false },
 ];
 
 function currentDocType() {
@@ -219,11 +228,80 @@ function toggleThemeMenu() {
   if (!els.themeMenu) return;
   const willOpen = els.themeMenu.classList.contains("hidden");
   if (willOpen) {
+    closeDocTypeMenu();
     els.themeMenu.classList.remove("hidden");
     if (els.themeToggleBtn) els.themeToggleBtn.setAttribute("aria-expanded", "true");
   } else {
     closeThemeMenu();
   }
+}
+
+function docTypeBadgeText(id) {
+  const str = String(id || "275");
+  if (str === "275") return "275";
+  if (str.startsWith("5000")) return "5000";
+  return str.toUpperCase().slice(0, 6);
+}
+
+function docTypeSubtitle(type) {
+  if (!type) return "";
+  if (type.id === "275") return "Trámites generales · GitHub + Sheets";
+  if (type.id === "5000_tdc") return "Retiro Temporal TDC · 10 materias";
+  if (type.id === "5000_ppa") return "Retiro Temporal PPA · 12 materias";
+  if (type.id === "5000_tma") return "Retiro Temporal TMA · 27 materias";
+  if (type.id === "5000_ing") return "Retiro Temporal ING · 4 niveles";
+  return type.sync_to_sheets ? "GitHub + Google Sheets" : "Historial privado (sin Sheets)";
+}
+
+function closeDocTypeMenu() {
+  if (els.docTypeMenu) els.docTypeMenu.classList.add("hidden");
+  if (els.docTypeDropdownBtn) els.docTypeDropdownBtn.setAttribute("aria-expanded", "false");
+}
+
+function toggleDocTypeMenu() {
+  if (!els.docTypeMenu) return;
+  const willOpen = els.docTypeMenu.classList.contains("hidden");
+  if (willOpen) {
+    closeThemeMenu();
+    els.docTypeMenu.classList.remove("hidden");
+    if (els.docTypeDropdownBtn) els.docTypeDropdownBtn.setAttribute("aria-expanded", "true");
+  } else {
+    closeDocTypeMenu();
+  }
+}
+
+function renderDocTypeMenu() {
+  if (!els.docTypeMenu) return;
+  const types = state.documentTypes.length ? state.documentTypes : FALLBACK_DOC_TYPES;
+  els.docTypeMenu.innerHTML = types
+    .map((t) => {
+      const active = t.id === state.docType;
+      return `
+        <button
+          type="button"
+          class="doc-type-option${active ? " active" : ""}"
+          role="option"
+          aria-selected="${active ? "true" : "false"}"
+          data-doc-type="${escapeHtml(t.id)}"
+        >
+          <span class="doc-type-option-badge">${escapeHtml(docTypeBadgeText(t.id))}</span>
+          <span class="doc-type-option-body">
+            <span class="doc-type-option-title">${escapeHtml(t.label)}</span>
+            <span class="doc-type-option-sub">${escapeHtml(docTypeSubtitle(t))}</span>
+          </span>
+          <svg class="doc-type-option-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+      `;
+    })
+    .join("");
+
+  els.docTypeMenu.querySelectorAll(".doc-type-option").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const chosen = btn.getAttribute("data-doc-type");
+      closeDocTypeMenu();
+      if (chosen) await switchDocumentType(chosen);
+    });
+  });
 }
 
 function syncHistoryDocTypeFilterOptions() {
@@ -306,6 +384,11 @@ const state = {
 
 const els = {
   docTypeSelect: document.getElementById("docTypeSelect"),
+  docTypeControl: document.getElementById("docTypeControl"),
+  docTypeDropdownBtn: document.getElementById("docTypeDropdownBtn"),
+  docTypeTriggerBadge: document.getElementById("docTypeTriggerBadge"),
+  docTypeTriggerText: document.getElementById("docTypeTriggerText"),
+  docTypeMenu: document.getElementById("docTypeMenu"),
   historyDocTypeFilter: document.getElementById("historyDocTypeFilter"),
   incompleteFormatLabel: document.getElementById("incompleteFormatLabel"),
   syncStatValue: document.getElementById("syncStatValue"),
@@ -429,7 +512,7 @@ async function loadHealth(docType = state.docType) {
       return;
     }
 
-    const shortLabel = docType === "275" ? "275" : "5000 TDC";
+    const shortLabel = docType === "275" ? "275" : docType.replaceAll("_", " ").toUpperCase();
     const tplPill = data.template_exists
       ? `<span class="status-chip chip-ok">Plantilla ${escapeHtml(shortLabel)}</span>`
       : `<span class="status-chip chip-danger">Falta plantilla ${escapeHtml(shortLabel)}</span>`;
@@ -522,12 +605,35 @@ function isRetiroTemporalSelected() {
   return fallback === "retiro temporal";
 }
 
-function updateNextFormatButtonVisibility() {
-  if (!els.nextTo5000Btn) return;
-  els.nextTo5000Btn.classList.toggle("hidden", !isRetiroTemporalSelected());
+function resolve5000DocTypeFrom275(sourceValues) {
+  const src = sourceValues || {};
+  const haystack = normText([src.grupo_actual, src.grupo_destino, src.observaciones].filter(Boolean).join(" "));
+  if (/\bing\b/.test(haystack) || haystack.includes("ingles") || haystack.includes("curso de ingles")) {
+    return "5000_ing";
+  }
+  if (/\btma\b/.test(haystack) || haystack.includes("mantenimiento aeronautico") || haystack.includes("tecnico en mantenimiento")) {
+    return "5000_tma";
+  }
+  if (/\bppa\b/.test(haystack) || haystack.includes("piloto privado") || haystack.includes("pilotos privados")) {
+    return "5000_ppa";
+  }
+  if (/\btdc\b/.test(haystack) || haystack.includes("tripulante")) {
+    return "5000_tdc";
+  }
+  return "5000_tdc";
 }
 
-function build5000TdcCarryOverFrom275(sourceValues) {
+function updateNextFormatButtonVisibility() {
+  if (!els.nextTo5000Btn) return;
+  const show = isRetiroTemporalSelected();
+  els.nextTo5000Btn.classList.toggle("hidden", !show);
+  if (show) {
+    const targetId = resolve5000DocTypeFrom275(state.editedValues);
+    els.nextTo5000Btn.title = `Continuar a ${docTypeLabel(targetId)} copiando los datos de este alumno`;
+  }
+}
+
+function build5000CarryOverFrom275(sourceValues) {
   const src = sourceValues || {};
   const take = (key) => {
     const val = String(src[key] ?? "").trim();
@@ -546,22 +652,14 @@ function build5000TdcCarryOverFrom275(sourceValues) {
   const grupo = take("grupo_actual");
   if (grupo) mapped.grupo = grupo;
 
-  const candFirmante = take("responsable") || take("planificador_responsable");
-  if (candFirmante) mapped._candidate_firmante = candFirmante;
+  const firmante = take("planificador_responsable");
+  if (firmante) mapped.firmante = firmante;
   return mapped;
 }
 
 function applyCarryOverToCurrentForm(carryOver) {
   if (!carryOver || typeof carryOver !== "object") return;
   Object.entries(carryOver).forEach(([key, val]) => {
-    if (key === "_candidate_firmante") {
-      const firmanteField = state.schemaFields.find((f) => f.key === "firmante");
-      if (firmanteField && Array.isArray(firmanteField.options) && firmanteField.options.length) {
-        const match = firmanteField.options.find((opt) => normText(opt) === normText(val));
-        if (match) setFieldValue("firmante", match);
-      }
-      return;
-    }
     if (state.schemaFields.some((f) => f.key === key)) {
       setFieldValue(key, val);
     }
@@ -571,13 +669,17 @@ function applyCarryOverToCurrentForm(carryOver) {
 async function goTo5000From275() {
   if (state.docType !== "275" || !isRetiroTemporalSelected()) return;
   clearFeedback();
-  const carryOver = build5000TdcCarryOverFrom275(state.editedValues);
-  await switchDocumentType("5000_tdc", { carryOverFrom275: carryOver });
+  const targetDocType = resolve5000DocTypeFrom275(state.editedValues);
+  const carryOver = build5000CarryOverFrom275(state.editedValues);
+  await switchDocumentType(targetDocType, { carryOverFrom275: carryOver });
 }
 
 function applyDocTypeToUI() {
   const type = currentDocType();
   if (els.docTypeSelect && els.docTypeSelect.value !== type.id) els.docTypeSelect.value = type.id;
+  if (els.docTypeTriggerBadge) els.docTypeTriggerBadge.textContent = docTypeBadgeText(type.id);
+  if (els.docTypeTriggerText) els.docTypeTriggerText.textContent = type.label;
+  renderDocTypeMenu();
   if (els.incompleteFormatLabel) els.incompleteFormatLabel.textContent = type.label;
   const supportsSheets = Boolean(type.sync_to_sheets);
   if (els.syncToSheetsBox) els.syncToSheetsBox.classList.toggle("hidden", !supportsSheets);
@@ -608,6 +710,7 @@ async function loadDocumentTypes() {
       .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}</option>`)
       .join("");
   }
+  renderDocTypeMenu();
   const saved = loadJSONStorage(DOC_TYPE_STORAGE_KEY, "275");
   const initial = types.some((t) => t.id === saved) ? saved : "275";
   await switchDocumentType(initial, { force: true });
@@ -1427,9 +1530,13 @@ document.querySelectorAll(".theme-option").forEach((btn) => {
   });
 });
 document.addEventListener("click", (e) => {
-  if (!els.themeMenu || els.themeMenu.classList.contains("hidden")) return;
-  const wrap = els.themeToggleBtn?.closest(".theme-menu-wrap");
-  if (wrap && !wrap.contains(e.target)) closeThemeMenu();
+  if (els.themeMenu && !els.themeMenu.classList.contains("hidden")) {
+    const wrap = els.themeToggleBtn?.closest(".theme-menu-wrap");
+    if (wrap && !wrap.contains(e.target)) closeThemeMenu();
+  }
+  if (els.docTypeMenu && !els.docTypeMenu.classList.contains("hidden")) {
+    if (els.docTypeControl && !els.docTypeControl.contains(e.target)) closeDocTypeMenu();
+  }
 });
 
 function refreshHistoryWithFilters() {
@@ -1445,6 +1552,12 @@ function applyHistoryFilters(items) {
 
 if (els.docTypeSelect) {
   els.docTypeSelect.addEventListener("change", () => switchDocumentType(els.docTypeSelect.value));
+}
+if (els.docTypeDropdownBtn) {
+  els.docTypeDropdownBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleDocTypeMenu();
+  });
 }
 if (els.nextTo5000Btn) {
   els.nextTo5000Btn.addEventListener("click", goTo5000From275);
@@ -1471,9 +1584,14 @@ if (els.historyClearFiltersBtn) {
   });
 }
 
-// Atajos: Ctrl+Enter genera, Esc cierra historial/men? tema
+// Atajos: Ctrl+Enter genera, Esc cierra historial/menús
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (els.docTypeMenu && !els.docTypeMenu.classList.contains("hidden")) {
+      closeDocTypeMenu();
+      els.docTypeDropdownBtn?.focus();
+      return;
+    }
     if (els.themeMenu && !els.themeMenu.classList.contains("hidden")) {
       closeThemeMenu();
       els.themeToggleBtn?.focus();

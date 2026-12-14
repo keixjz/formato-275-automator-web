@@ -61,11 +61,24 @@
           <p class="page-subtitle"></p>
         </div>
         <div class="topbar-right">
-          <div class="doc-type-control">
-            <label for="docTypeSelect">Formato</label>
-            <select id="docTypeSelect" aria-label="Tipo de documento a generar"></select>
+          <div class="doc-type-control" id="docTypeControl">
+            <span class="topbar-control-label" id="docTypeControlLabel">Formato</span>
+            <select id="docTypeSelect" class="sr-only" tabindex="-1" aria-hidden="true"></select>
+            <button
+              type="button"
+              id="docTypeDropdownBtn"
+              class="doc-type-trigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-labelledby="docTypeControlLabel docTypeTriggerText"
+            >
+              <span class="doc-type-badge" id="docTypeTriggerBadge">275</span>
+              <span class="doc-type-trigger-text" id="docTypeTriggerText">Formato 275</span>
+              <svg class="doc-type-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div id="docTypeMenu" class="doc-type-menu hidden" role="listbox" aria-label="Formato de documento"></div>
           </div>
-          <div id="validationSummaryBadge" class="pill">Modo manual</div>
+          <div id="validationSummaryBadge" class="pill topbar-pill">Modo manual</div>
           <div class="theme-menu-wrap">
             <button type="button" id="themeToggleBtn" class="btn btn-ghost btn-icon" aria-haspopup="menu" aria-expanded="false" title="Cambiar tema">
               <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.22 4.22l1.77 1.77M17.01 17.01l1.77 1.77M2 12h2.5M19.5 12H22M4.22 19.78l1.77-1.77M17.01 6.99l1.77-1.77"/></svg>

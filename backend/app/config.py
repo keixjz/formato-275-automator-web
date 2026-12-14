@@ -128,6 +128,21 @@ def available_document_types() -> list[dict[str, str | bool]]:
             "label": "Formato 5000 - Tripulante de Cabina (TDC)",
             "sync_to_sheets": False,
         },
+        {
+            "id": "5000_ppa",
+            "label": "Formato 5000 - Piloto Privado (PPA)",
+            "sync_to_sheets": False,
+        },
+        {
+            "id": "5000_tma",
+            "label": "Formato 5000 - Técnico de Mantenimiento Aeronáutico (TMA)",
+            "sync_to_sheets": False,
+        },
+        {
+            "id": "5000_ing",
+            "label": "Formato 5000 - Inglés (ING)",
+            "sync_to_sheets": False,
+        },
     ]
 
 
@@ -150,6 +165,33 @@ def resolve_document_type(doc_type: str | None, settings: Settings) -> DocumentT
             template_path=settings.resolve_path(Path("templates/formato_5000_tdc.docx")),
             mapping_path=settings.resolve_path(Path("config/field_mapping_5000_tdc.json")),
             output_filename_pattern="Formato_5000_TDC_{nombre_estudiante}_{numero_ticket}.docx",
+            sync_to_sheets=False,
+        )
+    if resolved == "5000_ppa":
+        return DocumentTypeConfig(
+            id="5000_ppa",
+            label="Formato 5000 - Piloto Privado (PPA)",
+            template_path=settings.resolve_path(Path("templates/formato_5000_ppa.docx")),
+            mapping_path=settings.resolve_path(Path("config/field_mapping_5000_ppa.json")),
+            output_filename_pattern="Formato_5000_PPA_{nombre_estudiante}_{numero_ticket}.docx",
+            sync_to_sheets=False,
+        )
+    if resolved == "5000_tma":
+        return DocumentTypeConfig(
+            id="5000_tma",
+            label="Formato 5000 - Técnico de Mantenimiento Aeronáutico (TMA)",
+            template_path=settings.resolve_path(Path("templates/formato_5000_tma.docx")),
+            mapping_path=settings.resolve_path(Path("config/field_mapping_5000_tma.json")),
+            output_filename_pattern="Formato_5000_TMA_{nombre_estudiante}_{numero_ticket}.docx",
+            sync_to_sheets=False,
+        )
+    if resolved == "5000_ing":
+        return DocumentTypeConfig(
+            id="5000_ing",
+            label="Formato 5000 - Inglés (ING)",
+            template_path=settings.resolve_path(Path("templates/formato_5000_ing.docx")),
+            mapping_path=settings.resolve_path(Path("config/field_mapping_5000_ing.json")),
+            output_filename_pattern="Formato_5000_ING_{nombre_estudiante}_{numero_ticket}.docx",
             sync_to_sheets=False,
         )
     supported = ", ".join(item["id"] for item in available_document_types())

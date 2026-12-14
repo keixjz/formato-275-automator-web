@@ -73,21 +73,43 @@ def _normalize_placeholder(name: str) -> str:
     return cleaned.lower()
 
 
-def _format_spanish_long_date(value: str) -> str:
+def _parse_input_date(value: str) -> date | datetime | None:
     raw = (value or "").strip()
     if not raw:
-        return ""
+        return None
     for fmt in ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y", "%d-%m-%Y"):
         try:
-            dt = datetime.strptime(raw[:19], fmt) if "T" in fmt or " " in fmt else datetime.strptime(raw, fmt)
-            return f"{MONTHS_ES[dt.month].capitalize()} {dt.day}, {dt.year}"
+            return datetime.strptime(raw[:19], fmt) if "T" in fmt or " " in fmt else datetime.strptime(raw, fmt)
         except ValueError:
             continue
     try:
-        dt = date.fromisoformat(raw[:10])
-        return f"{MONTHS_ES[dt.month].capitalize()} {dt.day}, {dt.year}"
+        return date.fromisoformat(raw[:10])
     except ValueError:
+        return None
+
+
+def _format_spanish_long_date(value: str) -> str:
+    raw = (value or "").strip()
+    dt = _parse_input_date(raw)
+    if dt is None:
         return raw
+    return f"{MONTHS_ES[dt.month].capitalize()} {dt.day}, {dt.year}"
+
+
+def _format_spanish_del_date(value: str) -> str:
+    raw = (value or "").strip()
+    dt = _parse_input_date(raw)
+    if dt is None:
+        return raw
+    return f"{dt.day} de {MONTHS_ES[dt.month]} del {dt.year}"
+
+
+def _format_spanish_comma_date(value: str) -> str:
+    raw = (value or "").strip()
+    dt = _parse_input_date(raw)
+    if dt is None:
+        return raw
+    return f"{dt.day} de {MONTHS_ES[dt.month]}, {dt.year}"
 
 
 class DocxGeneratorService:
@@ -207,6 +229,10 @@ class DocxGeneratorService:
         if value.strip().upper() in not_applicable:
             return value.strip()
         fmt = (field.format or "").lower()
+        if fmt == "date_long_es_comma":
+            return _format_spanish_comma_date(value)
+        if fmt == "date_long_es_del":
+            return _format_spanish_del_date(value)
         if fmt == "date_long_es_lower":
             return _format_spanish_long_date(value).lower()
         if field.type == "date" or fmt in {"date_long_es", "date_long_es_upper"}:
@@ -226,6 +252,47 @@ class DocxGeneratorService:
         except Exception:
             return self.template_path.read_bytes()
 
+    @staticmethod
+    def _should_keep_keiler_signature(ctx: dict[str, str]) -> bool:
+        """Incluye la firma gráfica de Keiler Rojas solo si él es el firmante/planificador."""
+        raw_signer = ctx["firmante"] if "firmante" in ctx else ctx.get("planificador_responsable", "")
+        normalized = _normalize_placeholder(raw_signer or "").replace("_", " ").strip()
+        return normalized == "keiler rojas"
+
+    @staticmethod
+    def _extract_signature_rids(zin: zipfile.ZipFile) -> set[str]:
+        if "word/_rels/document.xml.rels" not in zin.namelist():
+            return set()
+        try:
+            rels = etree.fromstring(zin.read("word/_rels/document.xml.rels"))
+        except Exception:
+            return set()
+        rids: set[str] = set()
+        for rel in rels:
+            target = (rel.get("Target") or "").replace("\\", "/").lower()
+            if target.endswith("/image2.png") or target == "media/image2.png" or target == "image2.png":
+                rid = rel.get("Id")
+                if rid:
+                    rids.add(rid)
+        return rids
+
+    @staticmethod
+    def _strip_signature_from_rels(rels_bytes: bytes, signature_rids: set[str]) -> bytes:
+        if not signature_rids:
+            return rels_bytes
+        try:
+            rels = etree.fromstring(rels_bytes)
+        except Exception:
+            return rels_bytes
+        removed = False
+        for rel in list(rels):
+            if rel.get("Id") in signature_rids:
+                rels.remove(rel)
+                removed = True
+        if not removed:
+            return rels_bytes
+        return etree.tostring(rels, xml_declaration=True, encoding="UTF-8", standalone=True)
+
     @classmethod
     def _render_mergefields(cls, docx_bytes: bytes, context: dict[str, str]) -> io.BytesIO:
         normalized_ctx = {_normalize_placeholder(k): v for k, v in context.items()}
@@ -235,19 +302,31 @@ class DocxGeneratorService:
             if nk:
                 normalized_ctx[nk] = v
 
+        keep_signature = cls._should_keep_keiler_signature(normalized_ctx)
         inp = io.BytesIO(docx_bytes)
         out = io.BytesIO()
         with zipfile.ZipFile(inp, "r") as zin, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
+            strip_rids = set() if keep_signature else cls._extract_signature_rids(zin)
             for item in zin.infolist():
+                if strip_rids and item.filename.lower() == "word/media/image2.png":
+                    continue
                 data = zin.read(item.filename)
-                if item.filename.startswith("word/") and item.filename.endswith(".xml"):
-                    data = cls._replace_fields_in_xml(data, normalized_ctx)
+                if item.filename == "word/_rels/document.xml.rels" and strip_rids:
+                    data = cls._strip_signature_from_rels(data, strip_rids)
+                elif item.filename.startswith("word/") and item.filename.endswith(".xml"):
+                    rids_to_strip = strip_rids if item.filename == "word/document.xml" else set()
+                    data = cls._replace_fields_in_xml(data, normalized_ctx, rids_to_strip)
                 zout.writestr(item, data)
         out.seek(0)
         return out
 
     @classmethod
-    def _replace_fields_in_xml(cls, xml_bytes: bytes, ctx: dict[str, str]) -> bytes:
+    def _replace_fields_in_xml(
+        cls,
+        xml_bytes: bytes,
+        ctx: dict[str, str],
+        strip_signature_rids: set[str] | None = None,
+    ) -> bytes:
         try:
             root = etree.fromstring(xml_bytes)
         except Exception:
@@ -256,9 +335,24 @@ class DocxGeneratorService:
         changed |= cls._replace_simple_fields(root, ctx)
         changed |= cls._replace_complex_fields(root, ctx)
         changed |= cls._replace_chevron_text(root, ctx)
+        if strip_signature_rids:
+            changed |= cls._strip_signature_drawings(root, strip_signature_rids)
         if not changed:
             return xml_bytes
         return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+    @staticmethod
+    def _strip_signature_drawings(root, signature_rids: set[str]) -> bool:
+        changed = False
+        r_embed_attr = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+        for drawing in list(root.xpath(".//*[local-name()='drawing']")):
+            blips = drawing.xpath(".//*[local-name()='blip']")
+            if any(b.get(r_embed_attr) in signature_rids for b in blips):
+                parent = drawing.getparent()
+                if parent is not None:
+                    parent.remove(drawing)
+                    changed = True
+        return changed
 
     @classmethod
     def _replace_simple_fields(cls, root, ctx: dict[str, str]) -> bool:

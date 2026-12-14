@@ -1,0 +1,193 @@
+{
+  "source": {
+    "table_name": "solicitudes_ing",
+    "id_column": "ID",
+    "display_var": "nombre_estudiante",
+    "subtitle_vars": [
+      "cedula_identidad",
+      "numero_ticket",
+      "fecha_ticket",
+      "grupo"
+    ],
+    "search_columns": [
+      "Apellidos y Nombres",
+      "Cedula de indentidad",
+      "Numero de Ticket",
+      "ID"
+    ],
+    "order_by": ""
+  },
+  "validation": {
+    "ambiguous_values": [
+      "PENDIENTE",
+      "POR DEFINIR",
+      "SIN DATO",
+      "DESCONOCIDO",
+      "-",
+      "--",
+      "?"
+    ],
+    "not_applicable_values": [
+      "N/A",
+      "N.A.",
+      "NA",
+      "N-A",
+      "NO APLICA",
+      "NO APLICA.",
+      "NO APLICA "
+    ]
+  },
+  "fields": [
+    {
+      "template_var": "nombre_estudiante",
+      "db_column": "Apellidos y Nombres",
+      "label": "Nombre y apellidos del estudiante",
+      "group": "Datos del retiro ING",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. Danieska Nazareth Fernández García",
+      "aliases": []
+    },
+    {
+      "template_var": "cedula_identidad",
+      "db_column": "Cedula de indentidad",
+      "label": "Cédula de identidad",
+      "group": "Datos del retiro ING",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. 36.667.920",
+      "aliases": []
+    },
+    {
+      "template_var": "numero_ticket",
+      "db_column": "Numero de Ticket",
+      "label": "Número de ticket",
+      "group": "Datos del retiro ING",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. 7916",
+      "aliases": []
+    },
+    {
+      "template_var": "fecha_ticket",
+      "db_column": "Fecha del ticket",
+      "label": "Fecha del ticket",
+      "group": "Datos del retiro ING",
+      "type": "date",
+      "format": "date_long_es",
+      "required": true,
+      "placeholder": "Ej. 09/12/2026",
+      "aliases": []
+    },
+    {
+      "template_var": "grupo",
+      "db_column": "Grupo Actual",
+      "label": "Grupo al que corresponde",
+      "group": "Datos del retiro ING",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. ING-15-TN-LMV-A-VLN",
+      "aliases": []
+    },
+    {
+      "template_var": "firmante",
+      "db_column": "Firmante",
+      "label": "Firmante",
+      "group": "Datos del retiro ING",
+      "type": "text",
+      "required": true,
+      "default": "",
+      "options": [
+        "Andrea Chacín",
+        "Camila Gimenez",
+        "Carlos Torres",
+        "Daiberson Segura",
+        "Daniel Amaro",
+        "Daniela Sanchez",
+        "Darianny Gallardo",
+        "Derek Mendoza",
+        "Eduardo Rodríguez",
+        "Emanuel Suarez",
+        "Emilio Torrealba",
+        "Estefany Rivero",
+        "Frederick Castillo",
+        "Irianneth Leon",
+        "Jesus Gonzalez",
+        "Jesus Rodriguez",
+        "Jose Fabian Colina",
+        "Keiler Rojas",
+        "Kelvin Paredes",
+        "Luisana Contreras",
+        "Manuel Luna",
+        "Melany Torrealba",
+        "Mileidys Escalona",
+        "Olmar Zerpa",
+        "Rodolfo Loyo",
+        "Valentina Valera",
+        "Valery Espinoza",
+        "Victor Colmenarez",
+        "Victoria Mejias"
+      ],
+      "placeholder": "Ej. Planificador responsable (Keiler Rojas, etc.)",
+      "aliases": []
+    },
+    {
+      "template_var": "fecha_emision",
+      "db_column": "Fecha De Emision",
+      "label": "Fecha de emisión",
+      "group": "Datos del retiro ING",
+      "type": "date",
+      "format": "date_long_es_lower",
+      "required": false,
+      "auto_today": true,
+      "hidden": true,
+      "placeholder": "Se genera automáticamente con la fecha actual",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_01",
+      "db_column": "ING-01- Ingles Fundamental",
+      "label": "ING-01- Inglés Fundamental",
+      "group": "Niveles del curso ING",
+      "type": "text",
+      "required": false,
+      "default": "(Por cursar)",
+      "placeholder": "(Por cursar) o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_02",
+      "db_column": "ING-02- Ingles Intermedio",
+      "label": "ING-02- Inglés Intermedio",
+      "group": "Niveles del curso ING",
+      "type": "text",
+      "required": false,
+      "default": "(Por cursar)",
+      "placeholder": "(Por cursar) o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_03",
+      "db_column": "ING-03- Ingles Avanzado",
+      "label": "ING-03- Inglés Avanzado",
+      "group": "Niveles del curso ING",
+      "type": "text",
+      "required": false,
+      "default": "(Por cursar)",
+      "placeholder": "(Por cursar) o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_04",
+      "db_column": "ING-04- Ingles Conversacional",
+      "label": "ING-04- Inglés Conversacional",
+      "group": "Niveles del curso ING",
+      "type": "text",
+      "required": false,
+      "default": "(Por cursar)",
+      "placeholder": "(Por cursar) o NN PTS",
+      "aliases": []
+    }
+  ],
+  "tramite_profiles": {}
+}

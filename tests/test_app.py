@@ -714,8 +714,9 @@ def _tdc_fields() -> dict[str, str]:
 def test_document_types_and_tdc_field_schema(test_client: TestClient) -> None:
     types = test_client.get("/api/config/document-types")
     assert types.status_code == 200
-    assert [item["id"] for item in types.json()] == ["275", "5000_tdc"]
-    assert next(item for item in types.json() if item["id"] == "5000_tdc")["sync_to_sheets"] is False
+    assert [item["id"] for item in types.json()] == ["275", "5000_tdc", "5000_ppa", "5000_tma", "5000_ing"]
+    for doc_id in ("5000_tdc", "5000_ppa", "5000_tma", "5000_ing"):
+        assert next(item for item in types.json() if item["id"] == doc_id)["sync_to_sheets"] is False
 
     fields = test_client.get("/api/config/fields", params={"doc_type": "5000_tdc"})
     assert fields.status_code == 200
@@ -833,5 +834,243 @@ def test_frontend_exposes_next_to_5000_sync_for_retiro_temporal(test_client: Tes
     js_res = test_client.get("/static/app.js")
     assert js_res.status_code == 200
     assert "isRetiroTemporalSelected" in js_res.text
-    assert "build5000TdcCarryOverFrom275" in js_res.text
+    assert "resolve5000DocTypeFrom275" in js_res.text
+    assert "build5000CarryOverFrom275" in js_res.text
     assert "goTo5000From275" in js_res.text
+
+
+def _ppa_fields() -> dict[str, str]:
+    return {
+        "nombre_estudiante": "Crismaiglis Valentina Almao Mogollón",
+        "cedula_identidad": "32.339.269",
+        "numero_ticket": "7948",
+        "fecha_ticket": "2026-12-10",
+        "grupo": "PPA-26-MJ-CD-BRM",
+        "firmante": "Keiler Rojas",
+        "materia_03": "88 PTS",
+    }
+
+
+def test_ppa_health_and_schema(test_client: TestClient) -> None:
+    health = test_client.get("/api/health", params={"doc_type": "5000_ppa"})
+    assert health.status_code == 200
+    body = health.json()
+    assert body["status"] == "ok"
+    assert body["template_exists"] is True
+    assert "formato_5000_ppa.docx" in body["template_path"]
+    assert body["unmapped_template_variables"] == []
+    assert body["unused_mapping_variables"] == []
+    assert body["sheets_sync_enabled"] is False
+
+    fields = test_client.get("/api/config/fields", params={"doc_type": "5000_ppa"})
+    assert fields.status_code == 200
+    vars_ = [item["template_var"] for item in fields.json()]
+    assert "fecha_emision" not in vars_
+    for index in range(1, 13):
+        assert f"materia_{index:02d}" in vars_
+
+
+def test_generate_5000_ppa_renders_and_keeps_signature_without_sheets(test_client: TestClient) -> None:
+    from backend.app.services.docx_service import _format_spanish_del_date
+
+    res = test_client.post(
+        "/api/documents/5000_ppa/generate",
+        json={"fields": _ppa_fields(), "sync_to_sheets": True},
+    )
+    assert res.status_code == 200
+    assert res.headers["X-Document-Type"] == "5000_ppa"
+    assert "X-Sheets-Synced" not in res.headers
+    assert "Formato_5000_PPA" in res.headers["X-Generated-Filename"]
+
+    with zipfile.ZipFile(io.BytesIO(res.content)) as zf:
+        assert "word/media/image2.png" in zf.namelist()
+        doc_xml = zf.read("word/document.xml").decode("utf-8")
+        assert "«" not in doc_xml and "»" not in doc_xml
+
+    text = _extract_docx_text(Document(io.BytesIO(res.content)))
+    today = datetime.now().strftime("%Y-%m-%d")
+    expected_del_date = _format_spanish_del_date(today)
+    assert f"Barquisimeto {expected_del_date}" in text
+    assert "Crismaiglis Valentina Almao Mogollón" in text
+    assert "32.339.269" in text
+    assert "7948" in text
+    assert "diciembre 10, 2026" in text
+    assert "Pilotos Privados" in text
+    assert "PPA-26-MJ-CD-BRM" in text
+    assert "88 PTS" in text
+    assert "Por cursar" in text
+    assert "Keiler Rojas" in text
+
+    history = test_client.get("/api/history").json()["items"]
+    saved = next(item for item in history if item["id"] == res.headers["X-History-Id"])
+    assert saved["doc_type"] == "5000_ppa"
+
+
+def test_conditional_keiler_signature_across_275_and_5000(test_client: TestClient) -> None:
+    from backend.app.config import get_settings, load_field_mapping, resolve_document_type
+    from backend.app.services.docx_service import DocxGeneratorService
+
+    settings = get_settings()
+
+    # 1. Formato 275 con Keiler Rojas -> conserva firma (image2.png)
+    tpl_275 = resolve_document_type("275", settings)
+    svc_275 = DocxGeneratorService(tpl_275.template_path, load_field_mapping(tpl_275.mapping_path))
+    base_275 = {
+        "apellidos_nombres": "Alumno Prueba",
+        "cedula_identidad": "30.000.001",
+        "nombre_tramite": "Retiro Temporal",
+        "grupo_actual": "PPA-26-MJ-CD-BRM",
+        "sede_ciudad": "Barquisimeto",
+        "numero_ticket": "8001",
+        "fecha_ticket": "2026-12-14",
+        "planificador_responsable": "Keiler Rojas",
+    }
+    out_275_kei = svc_275.render_docx(base_275)
+    with zipfile.ZipFile(out_275_kei) as zf:
+        assert "word/media/image2.png" in zf.namelist()
+        assert "FirmaPlanificacion" in zf.read("word/document.xml").decode("utf-8")
+
+    # 2. Formato 275 con Emilio Torrealba -> sin firma de Keiler, pero mantiene texto y caja
+    out_275_other = svc_275.render_docx({**base_275, "planificador_responsable": "Emilio Torrealba"})
+    with zipfile.ZipFile(out_275_other) as zf:
+        assert "word/media/image2.png" not in zf.namelist()
+        xml = zf.read("word/document.xml").decode("utf-8")
+        assert "FirmaPlanificacion" not in xml
+        assert "Rectangle 1126544282" in xml
+        assert "Emilio Torrealba" in _extract_docx_text(Document(out_275_other))
+
+    # 3. Formato 5000 TDC, PPA, TMA e ING con Emilio -> mantiene logo image1.png y omite image2.png
+    for doc_type, payload in (
+        ("5000_tdc", _tdc_fields()),
+        ("5000_ppa", _ppa_fields()),
+        ("5000_tma", _tma_fields()),
+        ("5000_ing", _ing_fields()),
+    ):
+        cfg = resolve_document_type(doc_type, settings)
+        svc = DocxGeneratorService(cfg.template_path, load_field_mapping(cfg.mapping_path))
+        fields_res = test_client.get("/api/config/fields", params={"doc_type": doc_type}).json()
+        firmante_meta = next(f for f in fields_res if f["template_var"] == "firmante")
+        assert firmante_meta["default"] == ""
+        assert "Emilio Torrealba" in firmante_meta["options"]
+
+        with_kei = svc.render_docx({**payload, "firmante": "Keiler Rojas"})
+        with zipfile.ZipFile(with_kei) as zf:
+            assert "word/media/image1.png" in zf.namelist()
+            assert "word/media/image2.png" in zf.namelist()
+
+        with_emilio = svc.render_docx({**payload, "firmante": "Emilio Torrealba"})
+        with zipfile.ZipFile(with_emilio) as zf:
+            assert "word/media/image1.png" in zf.namelist()
+            assert "word/media/image2.png" not in zf.namelist()
+            assert "image2.png" not in zf.read("word/_rels/document.xml.rels").decode("utf-8")
+            text = _extract_docx_text(Document(with_emilio))
+            assert "Emilio Torrealba" in text
+            assert "Keiler Rojas" not in text
+
+
+def _tma_fields() -> dict[str, str]:
+    return {
+        "nombre_estudiante": "Danilo de Jesús Núñez Mendoza",
+        "cedula_identidad": "33117592",
+        "numero_ticket": "7302",
+        "fecha_ticket": "2026-09-30",
+        "grupo": "TMA-71-LMV-A-BRM",
+        "firmante": "Keiler Rojas",
+        "materia_06": "91 PTS",
+    }
+
+
+def test_tma_health_schema_and_generate_without_sheets(test_client: TestClient) -> None:
+    from backend.app.services.docx_service import _format_spanish_comma_date
+
+    health = test_client.get("/api/health", params={"doc_type": "5000_tma"})
+    assert health.status_code == 200
+    body = health.json()
+    assert body["status"] == "ok"
+    assert body["template_exists"] is True
+    assert "formato_5000_tma.docx" in body["template_path"]
+    assert body["unmapped_template_variables"] == []
+    assert body["unused_mapping_variables"] == []
+    assert body["sheets_sync_enabled"] is False
+
+    fields = test_client.get("/api/config/fields", params={"doc_type": "5000_tma"})
+    assert fields.status_code == 200
+    vars_ = [item["template_var"] for item in fields.json()]
+    assert "fecha_emision" not in vars_
+    for index in range(1, 28):
+        assert f"materia_{index:02d}" in vars_
+
+    res = test_client.post(
+        "/api/documents/5000_tma/generate",
+        json={"fields": _tma_fields(), "sync_to_sheets": True},
+    )
+    assert res.status_code == 200
+    assert res.headers["X-Document-Type"] == "5000_tma"
+    assert "X-Sheets-Synced" not in res.headers
+    assert "Formato_5000_TMA" in res.headers["X-Generated-Filename"]
+
+    text = _extract_docx_text(Document(io.BytesIO(res.content)))
+    expected_comma_date = _format_spanish_comma_date(datetime.now().strftime("%Y-%m-%d"))
+    assert f"Barquisimeto {expected_comma_date}" in text
+    assert "Danilo de Jesús Núñez Mendoza" in text
+    assert "33117592" in text
+    assert "7302" in text
+    assert "septiembre 30, 2026" in text
+    assert "Técnicos en mantenimiento aeronáutico" in text
+    assert "TMA-71-LMV-A-BRM" in text
+    assert "91 PTS" in text
+    assert "Por cursar" in text
+    assert "Keiler Rojas" in text
+
+
+def _ing_fields() -> dict[str, str]:
+    return {
+        "nombre_estudiante": "Danieska Nazareth Fernández García",
+        "cedula_identidad": "36.667.920",
+        "numero_ticket": "7916",
+        "fecha_ticket": "2026-12-09",
+        "grupo": "ING-15-TN-LMV-A-VLN",
+        "firmante": "Keiler Rojas",
+        "materia_01": "59 PTS",
+    }
+
+
+def test_ing_health_schema_and_generate_without_sheets(test_client: TestClient) -> None:
+    health = test_client.get("/api/health", params={"doc_type": "5000_ing"})
+    assert health.status_code == 200
+    body = health.json()
+    assert body["status"] == "ok"
+    assert body["template_exists"] is True
+    assert "formato_5000_ing.docx" in body["template_path"]
+    assert body["unmapped_template_variables"] == []
+    assert body["unused_mapping_variables"] == []
+    assert body["sheets_sync_enabled"] is False
+
+    fields = test_client.get("/api/config/fields", params={"doc_type": "5000_ing"})
+    assert fields.status_code == 200
+    vars_ = [item["template_var"] for item in fields.json()]
+    assert "fecha_emision" not in vars_
+    for index in range(1, 5):
+        assert f"materia_{index:02d}" in vars_
+
+    res = test_client.post(
+        "/api/documents/5000_ing/generate",
+        json={"fields": _ing_fields(), "sync_to_sheets": True},
+    )
+    assert res.status_code == 200
+    assert res.headers["X-Document-Type"] == "5000_ing"
+    assert "X-Sheets-Synced" not in res.headers
+    assert "Formato_5000_ING" in res.headers["X-Generated-Filename"]
+
+    text = _extract_docx_text(Document(io.BytesIO(res.content)))
+    expected_date = _format_spanish_long_date(datetime.now().strftime("%Y-%m-%d")).lower()
+    assert f"Barquisimeto, {expected_date}" in text
+    assert "Danieska Nazareth Fernández García" in text
+    assert "36.667.920" in text
+    assert "7916" in text
+    assert "Diciembre 9, 2026" in text
+    assert "INGLES" in text
+    assert "ING-15-TN-LMV-A-VLN" in text
+    assert "ING-01- Ingles Fundamental 59 PTS" in text
+    assert "ING-02- Ingles Intermedio (Por cursar)" in text
+    assert "Keiler Rojas" in text
