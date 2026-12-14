@@ -22,9 +22,17 @@ const DEFAULT_NOT_APPLICABLE_VALUES = [
 const APP_VERSION = document.querySelector('meta[name="app-version"]')?.content?.trim() || "dev";
 let _updateReloadScheduled = false;
 
-const DRAFT_STORAGE_KEY = "f275:draft:v1";
-const DEFAULTS_STORAGE_KEY = "f275:defaults:v1";
+const DOC_TYPE_STORAGE_KEY = "f275:doc-type";
 const THEME_STORAGE_KEY = "f275:theme";
+const STORAGE_KEYS_BY_DOC_TYPE = {
+  "275": { draft: "f275:draft:v1", defaults: "f275:defaults:v1" },
+  "5000_tdc": { draft: "f5000tdc:draft:v1", defaults: "f5000tdc:defaults:v1" },
+};
+
+function storageKeys() {
+  return STORAGE_KEYS_BY_DOC_TYPE[state.docType] || STORAGE_KEYS_BY_DOC_TYPE["275"];
+}
+
 let _draftSaveTimer = null;
 
 const AUTO_OBSERVACIONES_POR_TRAMITE = {
@@ -50,6 +58,23 @@ function normText(text) {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
+}
+
+const FALLBACK_DOC_TYPES = [
+  { id: "275", label: "Formato 275", sync_to_sheets: true },
+  { id: "5000_tdc", label: "Formato 5000 - Tripulante de Cabina (TDC)", sync_to_sheets: false },
+];
+
+function currentDocType() {
+  return state.documentTypes.find((t) => t.id === state.docType) ||
+    FALLBACK_DOC_TYPES.find((t) => t.id === state.docType) ||
+    FALLBACK_DOC_TYPES[0];
+}
+
+function docTypeLabel(id) {
+  const found = state.documentTypes.find((t) => t.id === id) ||
+    FALLBACK_DOC_TYPES.find((t) => t.id === id);
+  return found ? found.label : (id || "Formato 275");
 }
 
 function formatHistoryDate(isoString) {
@@ -108,21 +133,22 @@ function saveDraftNow() {
   if (state.loadedHistoryId) return;
   const payload = {
     version: 1,
+    docType: state.docType,
     savedAt: new Date().toISOString(),
     values: { ...state.editedValues },
     activeTramite: state.activeTramite || ""
   };
   if (!hasMeaningfulDraftValues(payload.values)) {
-    removeStorage(DRAFT_STORAGE_KEY);
+    removeStorage(storageKeys().draft);
     return;
   }
-  saveJSONStorage(DRAFT_STORAGE_KEY, payload);
+  saveJSONStorage(storageKeys().draft, payload);
 }
 
 function clearDraft() {
   state.draft = null;
   if (_draftSaveTimer) { clearTimeout(_draftSaveTimer); _draftSaveTimer = null; }
-  removeStorage(DRAFT_STORAGE_KEY);
+  removeStorage(storageKeys().draft);
   hideDraftBanner();
 }
 
@@ -132,7 +158,7 @@ function hideDraftBanner() {
 
 function maybeShowDraftBanner() {
   if (!els.draftBanner) return;
-  const draft = loadJSONStorage(DRAFT_STORAGE_KEY, null);
+  const draft = loadJSONStorage(storageKeys().draft, null);
   if (!draft || !hasMeaningfulDraftValues(draft.values)) {
     state.draft = null;
     hideDraftBanner();
@@ -147,7 +173,7 @@ function maybeShowDraftBanner() {
 }
 
 function restoreDraft() {
-  const draft = state.draft || loadJSONStorage(DRAFT_STORAGE_KEY, null);
+  const draft = state.draft || loadJSONStorage(storageKeys().draft, null);
   if (!draft || !hasMeaningfulDraftValues(draft.values)) return;
   state.editedValues = { ...state.editedValues, ...(draft.values || {}) };
   state.activeTramite = draft.activeTramite || state.editedValues.nombre_tramite || state.editedValues.caso || "";
@@ -158,51 +184,7 @@ function restoreDraft() {
 }
 
 function loadDefaults() {
-  const data = loadJSONStorage(DEFAULTS_STORAGE_KEY, {});
-  state.defaults = (data && typeof data === "object" && !Array.isArray(data)) ? data : {};
-  updateDefaultsUI();
-}
-
-function updateDefaultsUI() {
-  if (!els.clearDefaultsBtn) return;
-  const has = state.defaults && Object.keys(state.defaults).length > 0;
-  els.clearDefaultsBtn.classList.toggle("hidden", !has);
-  if (els.saveDefaultsBtn) {
-    els.saveDefaultsBtn.title = has
-      ? "Actualizar valores predeterminados con los datos actuales"
-      : "Guardar los valores actuales como predeterminados para nuevos documentos";
-  }
-}
-
-function saveDefaultsFromCurrent() {
-  const out = {};
-  state.schemaFields.forEach((f) => {
-    const v = String(state.editedValues[f.key] ?? "").trim();
-    if (v) out[f.key] = state.editedValues[f.key];
-  });
-  state.defaults = out;
-  saveJSONStorage(DEFAULTS_STORAGE_KEY, out);
-  updateDefaultsUI();
-  showFeedback("ok", "Predeterminados guardados", Object.keys(out).length
-    ? "Los valores actuales se precargar?n al crear un documento nuevo."
-    : "No hab?a valores para guardar; se limpiaron los predeterminados.");
-}
-
-function clearDefaults() {
   state.defaults = {};
-  removeStorage(DEFAULTS_STORAGE_KEY);
-  updateDefaultsUI();
-  showFeedback("ok", "Predeterminados eliminados", "Los nuevos documentos empezar?n en blanco.");
-}
-
-function applyDefaultsToState() {
-  if (!state.defaults || typeof state.defaults !== "object") return;
-  Object.entries(state.defaults).forEach(([k, v]) => {
-    if (Object.prototype.hasOwnProperty.call(state.editedValues, k) && String(v ?? "").trim() !== "") {
-      state.editedValues[k] = v;
-    }
-  });
-  state.activeTramite = state.editedValues.nombre_tramite || state.editedValues.caso || state.activeTramite || "";
 }
 
 function applyTheme(theme) {
@@ -244,6 +226,15 @@ function toggleThemeMenu() {
   }
 }
 
+function syncHistoryDocTypeFilterOptions() {
+  if (!els.historyDocTypeFilter) return;
+  const current = els.historyDocTypeFilter.value;
+  const types = state.documentTypes.length ? state.documentTypes : FALLBACK_DOC_TYPES;
+  els.historyDocTypeFilter.innerHTML = '<option value="">Todos los formatos</option>' +
+    types.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}</option>`).join("");
+  if (types.some((t) => t.id === current)) els.historyDocTypeFilter.value = current;
+}
+
 function syncHistoryTramiteFilterOptions() {
   if (!els.historyTramiteFilter) return;
   const current = els.historyTramiteFilter.value;
@@ -259,7 +250,7 @@ function syncHistoryTramiteFilterOptions() {
     if (v) values.add(v);
   });
   const sorted = Array.from(values).sort((a,b) => a.localeCompare(b, "es"));
-  els.historyTramiteFilter.innerHTML = '<option value="">Todos los tr?mites</option>' +
+  els.historyTramiteFilter.innerHTML = '<option value="">Todos los trámites</option>' +
     sorted.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
   if (sorted.includes(current)) els.historyTramiteFilter.value = current;
 }
@@ -267,6 +258,7 @@ function syncHistoryTramiteFilterOptions() {
 function getHistoryFilters() {
   return {
     q: (els.historySearchInput?.value || "").trim(),
+    docType: (els.historyDocTypeFilter?.value || "").trim(),
     tramite: (els.historyTramiteFilter?.value || "").trim(),
     from: (els.historyDateFrom?.value || "").trim(),
     to: (els.historyDateTo?.value || "").trim(),
@@ -274,6 +266,10 @@ function getHistoryFilters() {
 }
 
 function itemMatchesHistoryFilters(item, filters) {
+  if (filters.docType) {
+    const itemType = String(item.doc_type || "275");
+    if (itemType !== filters.docType) return false;
+  }
   if (filters.tramite) {
     const itemTramite = String(item.nombre_tramite || item.caso || "").trim();
     if (normText(itemTramite) !== normText(filters.tramite)) return false;
@@ -293,6 +289,8 @@ function itemMatchesHistoryFilters(item, filters) {
 }
 
 const state = {
+  docType: "275",
+  documentTypes: [],
   schemaFields: [],
   editedValues: {},
   validationActive: false,
@@ -307,6 +305,11 @@ const state = {
 };
 
 const els = {
+  docTypeSelect: document.getElementById("docTypeSelect"),
+  historyDocTypeFilter: document.getElementById("historyDocTypeFilter"),
+  incompleteFormatLabel: document.getElementById("incompleteFormatLabel"),
+  syncStatValue: document.getElementById("syncStatValue"),
+  syncStatHint: document.getElementById("syncStatHint"),
   healthBar: document.getElementById("healthBar"),
   systemAlert: document.getElementById("systemAlert"),
   toggleHistoryBtn: document.getElementById("toggleHistoryBtn"),
@@ -343,6 +346,7 @@ const els = {
   recordMetaText: document.getElementById("recordMetaText"),
   clearFieldsBtn: document.getElementById("clearFieldsBtn"),
   generateBtn: document.getElementById("generateBtn"),
+  nextTo5000Btn: document.getElementById("nextTo5000Btn"),
   themeToggleBtn: document.getElementById("themeToggleBtn"),
   themeMenu: document.getElementById("themeMenu"),
   themeIconSun: document.getElementById("themeIconSun"),
@@ -351,8 +355,6 @@ const els = {
   draftBannerText: document.getElementById("draftBannerText"),
   restoreDraftBtn: document.getElementById("restoreDraftBtn"),
   discardDraftBtn: document.getElementById("discardDraftBtn"),
-  saveDefaultsBtn: document.getElementById("saveDefaultsBtn"),
-  clearDefaultsBtn: document.getElementById("clearDefaultsBtn"),
   historyTramiteFilter: document.getElementById("historyTramiteFilter"),
   historyDateFrom: document.getElementById("historyDateFrom"),
   historyDateTo: document.getElementById("historyDateTo"),
@@ -413,9 +415,9 @@ function applyTramiteProfile(tramite) {
   });
 }
 
-async function loadHealth() {
+async function loadHealth(docType = state.docType) {
   try {
-    const res = await fetch("/api/health", { cache: "no-store" });
+    const res = await fetch(`/api/health?doc_type=${encodeURIComponent(docType)}`, { cache: "no-store" });
     const data = await res.json();
 
     // Detección de actualización en vivo: si la versión del backend cambió, recargar automáticamente.
@@ -427,9 +429,10 @@ async function loadHealth() {
       return;
     }
 
+    const shortLabel = docType === "275" ? "275" : "5000 TDC";
     const tplPill = data.template_exists
-      ? '<span class="status-chip chip-ok">Plantilla 275</span>'
-      : '<span class="status-chip chip-danger">Falta plantilla</span>';
+      ? `<span class="status-chip chip-ok">Plantilla ${escapeHtml(shortLabel)}</span>`
+      : `<span class="status-chip chip-danger">Falta plantilla ${escapeHtml(shortLabel)}</span>`;
 
     const histPill = data.history_backend === "github"
       ? '<span class="status-chip chip-ok">GitHub privado</span>'
@@ -454,7 +457,7 @@ async function loadHealth() {
     }
     if (data.unmapped_template_variables?.length) {
       alerts.push(
-        `Variables en la plantilla 275 sin mapear en field_mapping.json: ${data.unmapped_template_variables.join(", ")}`
+        `Variables en la plantilla ${shortLabel} sin mapear: ${data.unmapped_template_variables.join(", ")}`
       );
     }
 
@@ -469,9 +472,9 @@ async function loadHealth() {
   }
 }
 
-async function loadValidationRules() {
+async function loadValidationRules(docType = state.docType) {
   try {
-    const res = await fetch("/api/config/validation");
+    const res = await fetch(`/api/config/validation?doc_type=${encodeURIComponent(docType)}`);
     if (!res.ok) return;
     const rules = await res.json();
     const ambiguous = toUpperSet(rules.ambiguous_values);
@@ -486,9 +489,9 @@ async function loadValidationRules() {
   }
 }
 
-async function loadFieldSchema() {
+async function loadFieldSchema(docType = state.docType) {
   try {
-    const res = await fetch("/api/config/fields");
+    const res = await fetch(`/api/config/fields?doc_type=${encodeURIComponent(docType)}`);
     if (!res.ok) return;
     const fields = await res.json();
     state.schemaFields = fields.map((f) => ({
@@ -496,19 +499,151 @@ async function loadFieldSchema() {
       label: f.label,
       group: f.group,
       type: f.type,
-      value: "",
+      value: f.default || "",
       required: f.required,
       check_ambiguous: f.check_ambiguous !== false,
       options: Array.isArray(f.options) ? f.options : [],
-      placeholder: f.placeholder || ""
+      placeholder: f.placeholder || "",
+      default: f.default || "",
+      auto_today: Boolean(f.auto_today)
     }));
     loadDefaults();
-    enterManualMode({ preserveDraftBanner: true });
-    maybeShowDraftBanner();
     syncHistoryTramiteFilterOptions();
   } catch {
-    showFeedback("danger", "Error de conexi?n", "No se pudo cargar la configuraci?n de campos.");
+    showFeedback("danger", "Error de conexión", "No se pudo cargar la configuración de campos.");
   }
+}
+
+function isRetiroTemporalSelected() {
+  if (state.docType !== "275") return false;
+  const tramite = normText(state.editedValues.nombre_tramite || "");
+  if (tramite) return tramite === "retiro temporal";
+  const fallback = normText(state.editedValues.caso || state.activeTramite || "");
+  return fallback === "retiro temporal";
+}
+
+function updateNextFormatButtonVisibility() {
+  if (!els.nextTo5000Btn) return;
+  els.nextTo5000Btn.classList.toggle("hidden", !isRetiroTemporalSelected());
+}
+
+function build5000TdcCarryOverFrom275(sourceValues) {
+  const src = sourceValues || {};
+  const take = (key) => {
+    const val = String(src[key] ?? "").trim();
+    if (!val || state.notApplicableValues.has(val.toUpperCase())) return "";
+    return val;
+  };
+  const mapped = {};
+  const nombre = take("apellidos_nombres");
+  if (nombre) mapped.nombre_estudiante = nombre;
+  const cedula = take("cedula_identidad");
+  if (cedula) mapped.cedula_identidad = cedula;
+  const ticket = take("numero_ticket");
+  if (ticket) mapped.numero_ticket = ticket;
+  const fechaTicket = take("fecha_ticket");
+  if (fechaTicket) mapped.fecha_ticket = fechaTicket;
+  const grupo = take("grupo_actual");
+  if (grupo) mapped.grupo = grupo;
+
+  const candFirmante = take("responsable") || take("planificador_responsable");
+  if (candFirmante) mapped._candidate_firmante = candFirmante;
+  return mapped;
+}
+
+function applyCarryOverToCurrentForm(carryOver) {
+  if (!carryOver || typeof carryOver !== "object") return;
+  Object.entries(carryOver).forEach(([key, val]) => {
+    if (key === "_candidate_firmante") {
+      const firmanteField = state.schemaFields.find((f) => f.key === "firmante");
+      if (firmanteField && Array.isArray(firmanteField.options) && firmanteField.options.length) {
+        const match = firmanteField.options.find((opt) => normText(opt) === normText(val));
+        if (match) setFieldValue("firmante", match);
+      }
+      return;
+    }
+    if (state.schemaFields.some((f) => f.key === key)) {
+      setFieldValue(key, val);
+    }
+  });
+}
+
+async function goTo5000From275() {
+  if (state.docType !== "275" || !isRetiroTemporalSelected()) return;
+  clearFeedback();
+  const carryOver = build5000TdcCarryOverFrom275(state.editedValues);
+  await switchDocumentType("5000_tdc", { carryOverFrom275: carryOver });
+}
+
+function applyDocTypeToUI() {
+  const type = currentDocType();
+  if (els.docTypeSelect && els.docTypeSelect.value !== type.id) els.docTypeSelect.value = type.id;
+  if (els.incompleteFormatLabel) els.incompleteFormatLabel.textContent = type.label;
+  const supportsSheets = Boolean(type.sync_to_sheets);
+  if (els.syncToSheetsBox) els.syncToSheetsBox.classList.toggle("hidden", !supportsSheets);
+  if (els.syncToSheetsCheckbox && !supportsSheets) els.syncToSheetsCheckbox.checked = false;
+  if (els.syncStatValue) els.syncStatValue.textContent = supportsSheets ? "GitHub + Sheets" : "GitHub";
+  if (els.syncStatHint) {
+    els.syncStatHint.textContent = supportsSheets
+      ? "Historial privado y registro automático"
+      : "Historial privado (sin Sheets)";
+  }
+  updateNextFormatButtonVisibility();
+}
+
+async function loadDocumentTypes() {
+  let types = FALLBACK_DOC_TYPES;
+  try {
+    const res = await fetch("/api/config/document-types");
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length) types = data;
+    }
+  } catch {
+    // Se usan los tipos de respaldo.
+  }
+  state.documentTypes = types;
+  if (els.docTypeSelect) {
+    els.docTypeSelect.innerHTML = types
+      .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}</option>`)
+      .join("");
+  }
+  const saved = loadJSONStorage(DOC_TYPE_STORAGE_KEY, "275");
+  const initial = types.some((t) => t.id === saved) ? saved : "275";
+  await switchDocumentType(initial, { force: true });
+}
+
+async function switchDocumentType(docType, opts = {}) {
+  const id = String(docType || "275");
+  const isValid = state.documentTypes.some((t) => t.id === id) || FALLBACK_DOC_TYPES.some((t) => t.id === id);
+  if (!isValid || (id === state.docType && !opts.force)) return;
+
+  if (state.schemaFields.length && !state.loadedHistoryId) saveDraftNow();
+  state.docType = id;
+  saveJSONStorage(DOC_TYPE_STORAGE_KEY, id);
+  hideDraftBanner();
+  applyDocTypeToUI();
+
+  await loadValidationRules(id);
+  await loadFieldSchema(id);
+  if (opts.carryOverFrom275) {
+    enterManualMode();
+    applyCarryOverToCurrentForm(opts.carryOverFrom275);
+    saveDraftNow();
+    updateValidationUI();
+    els.recordMetaText.textContent = "Sincronizado desde Formato 275 (Retiro Temporal) · Solo ajusta las materias";
+    showFeedback(
+      "ok",
+      "Datos sincronizados desde el Formato 275",
+      "Los datos repetidos del alumno se completaron automáticamente. Solo ajusta las materias correspondientes y genera el .docx."
+    );
+    els.previewSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else {
+    if (!opts.keepValues) enterManualMode();
+    maybeShowDraftBanner();
+  }
+  syncHistoryDocTypeFilterOptions();
+  loadHealth(id);
 }
 
 function enterManualMode(opts = {}) {
@@ -517,18 +652,16 @@ function enterManualMode(opts = {}) {
   state.editedValues = {};
   state.activeTramite = "";
   state.schemaFields.forEach((f) => {
-    state.editedValues[f.key] = "";
+    state.editedValues[f.key] = f.default || "";
   });
-  applyDefaultsToState();
+  applyDocTypeToUI();
 
   if (els.allowIncompleteCheckbox) els.allowIncompleteCheckbox.checked = false;
   els.previewEyebrow.textContent = "Ingreso manual de datos";
-  els.previewTitle.textContent = "Datos para generar el Formato 275";
+  els.previewTitle.textContent = `Datos para generar ${currentDocType().label}`;
   els.previewSubtitle.textContent =
-    "Completa los campos del tr?mite y genera el Word (.docx) listo para imprimir o enviar.";
-  els.recordMetaText.textContent = state.defaults && Object.keys(state.defaults).length
-    ? "Origen: ingreso manual (con valores predeterminados)"
-    : "Origen: ingreso manual directo";
+    "Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.";
+  els.recordMetaText.textContent = "Origen: ingreso manual directo";
 
   renderFieldsForm(state.schemaFields);
   updateValidationUI();
@@ -579,22 +712,23 @@ async function loadHistory(query = "") {
     const filters = getHistoryFilters();
     const filtered = applyHistoryFilters(state.historyItems);
     els.historyCount.textContent = String(filtered.length);
-    if (!q && !filters.tramite && !filters.from && !filters.to && els.historyBtnCount) {
+    if (!q && !filters.docType && !filters.tramite && !filters.from && !filters.to && els.historyBtnCount) {
       els.historyBtnCount.textContent = String(state.historyItems.length);
     }
     if (els.historyRetentionNote && data.retention_days > 0) {
-      els.historyRetentionNote.textContent = `Los documentos se conservan autom?ticamente por ${data.retention_days} d?as y luego se eliminan para liberar espacio.`;
+      els.historyRetentionNote.textContent = `Los documentos se conservan automáticamente por ${data.retention_days} días y luego se eliminan para liberar espacio.`;
     }
     els.historyStorageBadge.className =
       data.storage_backend === "github" ? "pill pill-ok" : "pill";
     els.historyStorageBadge.textContent =
-      data.storage_backend === "github" ? "Almac?n: GitHub privado" : "Almac?n: local";
+      data.storage_backend === "github" ? "Almacén: GitHub privado" : "Almacén: local";
 
+    syncHistoryDocTypeFilterOptions();
     syncHistoryTramiteFilterOptions();
     renderHistoryList(filtered, q);
   } catch {
     els.historyStorageBadge.className = "pill pill-danger";
-    els.historyStorageBadge.textContent = "Sin conexi?n";
+    els.historyStorageBadge.textContent = "Sin conexión";
     els.historyList.innerHTML =
       '<div class="history-empty">No se pudo conectar con el servidor para cargar el historial.</div>';
   } finally {
@@ -604,13 +738,13 @@ async function loadHistory(query = "") {
 
 function renderHistoryList(items, query) {
   const filters = getHistoryFilters ? getHistoryFilters() : { q: query || "", tramite: "", from: "", to: "" };
-  const hasFilters = !!(filters.tramite || filters.from || filters.to);
+  const hasFilters = !!(filters.docType || filters.tramite || filters.from || filters.to);
   const safeQuery = String(query || "").trim();
   if (!items.length) {
     if (safeQuery || hasFilters) {
       els.historyList.innerHTML = `<div class="history-empty">No se encontraron documentos con los filtros seleccionados.</div>`;
     } else {
-      els.historyList.innerHTML = '<div class="history-empty">A?n no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
+      els.historyList.innerHTML = '<div class="history-empty">Aún no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
     }
     return;
   }
@@ -618,16 +752,19 @@ function renderHistoryList(items, query) {
   els.historyList.innerHTML = items
     .map((item) => {
       const title = item.apellidos_nombres || item.filename;
+      const typeLabel = docTypeLabel(item.doc_type);
+      const tramiteLabel = item.nombre_tramite && item.nombre_tramite !== typeLabel ? item.nombre_tramite : "";
       const details = [
+        typeLabel,
         item.cedula_identidad,
-        item.nombre_tramite,
+        tramiteLabel,
         item.sede_ciudad,
         item.numero_ticket ? `Ticket ${item.numero_ticket}` : "",
         formatHistoryDate(item.created_at),
         formatBytes(item.size_bytes)
       ]
         .filter(Boolean)
-        .join(" ? ");
+        .join(" · ");
 
       return `
         <article class="history-item">
@@ -677,9 +814,15 @@ async function loadHistoryIntoForm(docId) {
       return;
     }
 
+    const wantedType = String(detail.doc_type || "275");
+    if (wantedType !== state.docType) {
+      await switchDocumentType(wantedType, { keepValues: true });
+    }
+
     state.loadedHistoryId = detail.id;
     state.validationActive = true;
     state.editedValues = {};
+    applyDocTypeToUI();
 
     state.schemaFields.forEach((f) => {
       let val = detail.fields?.[f.key] ?? "";
@@ -709,7 +852,7 @@ async function loadHistoryIntoForm(docId) {
 
 async function deleteHistoryItem(docId, btn) {
   if (!docId) return;
-  const ok = window.confirm("?Eliminar este registro del historial? Esta acci?n no se puede deshacer.");
+  const ok = window.confirm("¿Eliminar este registro del historial? Esta acción no se puede deshacer.");
   if (!ok) return;
   const original = btn.textContent;
   btn.disabled = true;
@@ -1040,6 +1183,7 @@ function evaluateCurrentFields() {
 }
 
 function updateValidationUI() {
+  updateNextFormatButtonVisibility();
   const { missingRequired, ambiguousFields, requiredTotal, requiredValid } = evaluateCurrentFields();
   const hasIssues = missingRequired.length > 0 || ambiguousFields.length > 0;
 
@@ -1113,14 +1257,17 @@ async function handleGenerateDocx(event) {
   els.generateBtn.textContent = "Generando y guardando .docx...";
 
   try {
-    const res = await fetch("/api/documents/275/generate", {
+    const supportsSheets = Boolean(currentDocType().sync_to_sheets);
+    const res = await fetch(`/api/documents/${encodeURIComponent(state.docType)}/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         record_id: null,
         fields: state.editedValues,
         allow_incomplete: Boolean(els.allowIncompleteCheckbox.checked),
-        sync_to_sheets: els.syncToSheetsCheckbox ? Boolean(els.syncToSheetsCheckbox.checked) : true
+        sync_to_sheets: supportsSheets && els.syncToSheetsCheckbox
+          ? Boolean(els.syncToSheetsCheckbox.checked)
+          : false
       })
     });
 
@@ -1129,12 +1276,12 @@ async function handleGenerateDocx(event) {
       const msg = typeof errData.detail === "string"
         ? errData.detail
         : errData.detail?.message || "No se pudo generar el documento.";
-      showFeedback("danger", "Error al generar Formato 275", msg);
+      showFeedback("danger", `Error al generar ${currentDocType().label}`, msg);
       return;
     }
 
     const blob = await res.blob();
-    const filename = res.headers.get("X-Generated-Filename") || "Formato_275.docx";
+    const filename = res.headers.get("X-Generated-Filename") || `${state.docType}.docx`;
     const historySaved = res.headers.get("X-History-Saved") === "true";
     const historyBackend = res.headers.get("X-History-Backend") || "local";
     const historyError = res.headers.get("X-History-Error");
@@ -1161,13 +1308,13 @@ async function handleGenerateDocx(event) {
     }
 
         if (historySaved) {
-      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almac?n local";
+      const targetLabel = historyBackend === "github" ? "GitHub privado" : "almacén local";
       const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
       clearDraft();
       showFeedback(
         "ok",
-        "Formato 275 generado y guardado",
-        `Se descarg? "${filename}", qued? respaldado en el historial (${targetLabel})${sheetsText}.`
+        `${currentDocType().label} generado y guardado`,
+        `Se descargó "${filename}", quedó respaldado en el historial (${targetLabel})${sheetsText}.`
       );
       await loadHistory(els.historySearchInput.value);
     } else {
@@ -1176,7 +1323,7 @@ async function handleGenerateDocx(event) {
       showFeedback(
         "warning",
         "Documento descargado (sin respaldo en historial)",
-        `Se descarg? "${filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
+        `Se descargó "${filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
       );
     }
   } catch {
@@ -1254,24 +1401,13 @@ els.clearFieldsBtn.addEventListener("click", () => {
   enterManualMode();
 });
 
-if (els.saveDefaultsBtn) {
-  els.saveDefaultsBtn.addEventListener("click", () => {
-    saveDefaultsFromCurrent();
-  });
-}
-if (els.clearDefaultsBtn) {
-  els.clearDefaultsBtn.addEventListener("click", () => {
-    clearDefaults();
-  });
-}
-
 if (els.restoreDraftBtn) {
   els.restoreDraftBtn.addEventListener("click", restoreDraft);
 }
 if (els.discardDraftBtn) {
   els.discardDraftBtn.addEventListener("click", () => {
     clearDraft();
-    showFeedback("ok", "Borrador descartado", "Se elimin? el borrador guardado en este navegador.");
+    showFeedback("ok", "Borrador descartado", "Se eliminó el borrador guardado en este navegador.");
   });
 }
 
@@ -1307,6 +1443,15 @@ function applyHistoryFilters(items) {
   return (items || []).filter((item) => itemMatchesHistoryFilters(item, filters));
 }
 
+if (els.docTypeSelect) {
+  els.docTypeSelect.addEventListener("change", () => switchDocumentType(els.docTypeSelect.value));
+}
+if (els.nextTo5000Btn) {
+  els.nextTo5000Btn.addEventListener("click", goTo5000From275);
+}
+if (els.historyDocTypeFilter) {
+  els.historyDocTypeFilter.addEventListener("change", refreshHistoryWithFilters);
+}
 if (els.historyTramiteFilter) {
   els.historyTramiteFilter.addEventListener("change", refreshHistoryWithFilters);
 }
@@ -1318,6 +1463,7 @@ if (els.historyDateTo) {
 }
 if (els.historyClearFiltersBtn) {
   els.historyClearFiltersBtn.addEventListener("click", () => {
+    if (els.historyDocTypeFilter) els.historyDocTypeFilter.value = "";
     if (els.historyTramiteFilter) els.historyTramiteFilter.value = "";
     if (els.historyDateFrom) els.historyDateFrom.value = "";
     if (els.historyDateTo) els.historyDateTo.value = "";
@@ -1356,7 +1502,7 @@ els.previewForm.addEventListener("submit", handleGenerateDocx);
 
 loadHealth();
 loadHistory();
-loadValidationRules().then(loadFieldSchema);
+loadDocumentTypes();
 
 // Poll de versión para aplicar actualizaciones en vivo sin que el usuario tenga que refrescar.
 setInterval(() => {

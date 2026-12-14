@@ -1,0 +1,231 @@
+{
+  "source": {
+    "table_name": "solicitudes_tdc",
+    "id_column": "ID",
+    "display_var": "nombre_estudiante",
+    "subtitle_vars": [
+      "cedula_identidad",
+      "numero_ticket",
+      "fecha_ticket",
+      "grupo"
+    ],
+    "search_columns": [
+      "Apellidos y Nombres",
+      "Cedula de indentidad",
+      "Numero de Ticket",
+      "ID"
+    ],
+    "order_by": ""
+  },
+  "validation": {
+    "ambiguous_values": [
+      "PENDIENTE",
+      "POR DEFINIR",
+      "SIN DATO",
+      "DESCONOCIDO",
+      "-",
+      "--",
+      "?"
+    ],
+    "not_applicable_values": [
+      "N/A",
+      "N.A.",
+      "NA",
+      "N-A",
+      "NO APLICA",
+      "NO APLICA.",
+      "NO APLICA "
+    ]
+  },
+  "fields": [
+    {
+      "template_var": "nombre_estudiante",
+      "db_column": "Apellidos y Nombres",
+      "label": "Nombre y apellidos de la estudiante",
+      "group": "Datos del retiro TDC",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. Isberlyn Derimar Moreno Matute",
+      "aliases": []
+    },
+    {
+      "template_var": "cedula_identidad",
+      "db_column": "Cedula de indentidad",
+      "label": "Cédula de identidad",
+      "group": "Datos del retiro TDC",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. 31.120.876",
+      "aliases": []
+    },
+    {
+      "template_var": "numero_ticket",
+      "db_column": "Numero de Ticket",
+      "label": "Número de ticket",
+      "group": "Datos del retiro TDC",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. 7926",
+      "aliases": []
+    },
+    {
+      "template_var": "fecha_ticket",
+      "db_column": "Fecha del ticket",
+      "label": "Fecha del ticket",
+      "group": "Datos del retiro TDC",
+      "type": "date",
+      "format": "date_long_es_lower",
+      "required": true,
+      "placeholder": "Ej. 12/12/2026",
+      "aliases": []
+    },
+    {
+      "template_var": "grupo",
+      "db_column": "Grupo Actual",
+      "label": "Grupo al que corresponde",
+      "group": "Datos del retiro TDC",
+      "type": "text",
+      "required": true,
+      "placeholder": "Ej. TDC-95-LMV-D-VLN",
+      "aliases": []
+    },
+    {
+      "template_var": "firmante",
+      "db_column": "Firmante",
+      "label": "Firmante",
+      "group": "Datos del retiro TDC",
+      "type": "text",
+      "required": true,
+      "default": "Keiler Rojas",
+      "options": [
+        "Keiler Rojas"
+      ],
+      "placeholder": "",
+      "aliases": []
+    },
+    {
+      "template_var": "fecha_emision",
+      "db_column": "Fecha De Emision",
+      "label": "Fecha de emisión",
+      "group": "Datos del retiro TDC",
+      "type": "date",
+      "format": "date_long_es_lower",
+      "required": false,
+      "auto_today": true,
+      "hidden": true,
+      "placeholder": "Se genera automáticamente con la fecha actual",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_01",
+      "db_column": "Derecho Aeronautico",
+      "label": "Derecho Aeronáutico",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_02",
+      "db_column": "Mercancias Peligrosas",
+      "label": "Mercancías Peligrosas",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_03",
+      "db_column": "Adoctrinamiento Aeronautico",
+      "label": "Adoctrinamiento Aeronáutico",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_04",
+      "db_column": "Prevencion de Accidentes",
+      "label": "Prev. de Accidentes",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_05",
+      "db_column": "Factores Humanos",
+      "label": "Factores Humanos",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_06",
+      "db_column": "Higiene y Medicina",
+      "label": "Higiene y Medicina",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_07",
+      "db_column": "Obligaciones y Responsabilidades",
+      "label": "Obligaciones y Resp.",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_08",
+      "db_column": "Ingles",
+      "label": "Inglés",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_09",
+      "db_column": "Procedimientos de Emergencia",
+      "label": "Proc. de Emergencia",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    },
+    {
+      "template_var": "materia_10",
+      "db_column": "Instruccion Practica",
+      "label": "Instrucción Práctica",
+      "group": "Materias del curso TDC",
+      "type": "text",
+      "required": false,
+      "default": "Por cursar",
+      "placeholder": "Por cursar o NN PTS",
+      "aliases": []
+    }
+  ],
+  "tramite_profiles": {}
+}

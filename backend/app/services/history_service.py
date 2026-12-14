@@ -29,6 +29,8 @@ class HistoryStoreProtocol(Protocol):
         filename: str,
         content: bytes,
         fields: dict[str, str],
+        doc_type: str = "275",
+        doc_label: str = "",
     ) -> HistoryItemSummarySchema: ...
 
     def search(self, query: str = "", limit: int = 50) -> list[HistoryItemSummarySchema]: ...
@@ -83,6 +85,8 @@ def _build_entry_record(
     fields: dict[str, str],
     doc_path: str,
     storage_backend: HistoryBackendType,
+    doc_type: str = "275",
+    doc_label: str = "",
 ) -> dict[str, Any]:
     created_at = datetime.now(timezone.utc).isoformat()
     cleaned_fields = {str(k): "" if v is None else str(v).strip() for k, v in fields.items()}
@@ -90,9 +94,13 @@ def _build_entry_record(
         "id": doc_id,
         "filename": filename,
         "created_at": created_at,
-        "apellidos_nombres": cleaned_fields.get("apellidos_nombres", ""),
+        "doc_type": doc_type or "275",
+        "apellidos_nombres": (
+            cleaned_fields.get("apellidos_nombres", "").strip()
+            or cleaned_fields.get("nombre_estudiante", "")
+        ),
         "cedula_identidad": cleaned_fields.get("cedula_identidad", ""),
-        "nombre_tramite": cleaned_fields.get("nombre_tramite", ""),
+        "nombre_tramite": cleaned_fields.get("nombre_tramite", "") or doc_label,
         "tipo_tramite": cleaned_fields.get("tipo_tramite", ""),
         "sede_ciudad": cleaned_fields.get("sede_ciudad", ""),
         "numero_ticket": cleaned_fields.get("numero_ticket", ""),
@@ -111,6 +119,7 @@ def _to_summary(raw: dict[str, Any], default_backend: HistoryBackendType) -> His
         id=str(raw.get("id", "")),
         filename=str(raw.get("filename", "Formato_275.docx")),
         created_at=str(raw.get("created_at", "")),
+        doc_type=str(raw.get("doc_type", "275") or "275"),
         apellidos_nombres=str(raw.get("apellidos_nombres", "")),
         cedula_identidad=str(raw.get("cedula_identidad", "")),
         nombre_tramite=str(raw.get("nombre_tramite", "")),
@@ -153,6 +162,7 @@ def _filter_entries(
                         str(entry.get("id", "")),
                         str(entry.get("filename", "")),
                         str(entry.get("created_at", "")),
+                        str(entry.get("doc_type", "275")),
                         str(entry.get("apellidos_nombres", "")),
                         str(entry.get("cedula_identidad", "")),
                         str(entry.get("nombre_tramite", "")),
@@ -230,6 +240,8 @@ class LocalHistoryStore:
         filename: str,
         content: bytes,
         fields: dict[str, str],
+        doc_type: str = "275",
+        doc_label: str = "",
     ) -> HistoryItemSummarySchema:
         doc_id = _new_doc_id()
         rel_path = f"docs/{doc_id}/{filename}"
@@ -244,6 +256,8 @@ class LocalHistoryStore:
             fields=fields,
             doc_path=rel_path,
             storage_backend="local",
+            doc_type=doc_type,
+            doc_label=doc_label,
         )
         kept, expired = _split_expired_entries(self._read_index(), self.retention_days)
         if expired:
@@ -435,6 +449,8 @@ class GitHubHistoryStore:
         filename: str,
         content: bytes,
         fields: dict[str, str],
+        doc_type: str = "275",
+        doc_label: str = "",
     ) -> HistoryItemSummarySchema:
         doc_id = _new_doc_id()
         doc_repo_path = f"{self.base_dir}/docs/{doc_id}/{filename}"
@@ -446,6 +462,8 @@ class GitHubHistoryStore:
             fields=fields,
             doc_path=doc_repo_path,
             storage_backend="github",
+            doc_type=doc_type,
+            doc_label=doc_label,
         )
 
         with self._client() as client:

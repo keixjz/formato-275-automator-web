@@ -42,14 +42,14 @@
         </div>
         <div class="stat-card subtle">
           <div class="stat-label">Sincronización</div>
-          <div class="stat-value">GitHub + Sheets</div>
-          <div class="stat-hint">Historial privado y registro automático</div>
+          <div class="stat-value" id="syncStatValue">GitHub + Sheets</div>
+          <div class="stat-hint" id="syncStatHint">Historial privado y registro automático</div>
         </div>
       </div>
 
       <div class="sidebar-foot">
         <span class="version-tag">v. app</span>
-        <span class="version-tag muted">Formato 275</span>
+        <span class="version-tag muted">275 / 5000</span>
       </div>
     </aside>
 
@@ -61,6 +61,10 @@
           <p class="page-subtitle"></p>
         </div>
         <div class="topbar-right">
+          <div class="doc-type-control">
+            <label for="docTypeSelect">Formato</label>
+            <select id="docTypeSelect" aria-label="Tipo de documento a generar"></select>
+          </div>
           <div id="validationSummaryBadge" class="pill">Modo manual</div>
           <div class="theme-menu-wrap">
             <button type="button" id="themeToggleBtn" class="btn btn-ghost btn-icon" aria-haspopup="menu" aria-expanded="false" title="Cambiar tema">
@@ -125,7 +129,7 @@
             <div id="incompleteConfirmBox" class="confirm-box hidden">
               <label class="checkbox-label">
                 <input type="checkbox" id="allowIncompleteCheckbox" />
-                <span>Confirmo que revisé las alertas y deseo generar el Formato 275 aunque existan campos faltantes o ambiguos.</span>
+                <span>Confirmo que revisé las alertas y deseo generar <span id="incompleteFormatLabel">Formato 275</span> aunque existan campos faltantes o ambiguos.</span>
               </label>
             </div>
 
@@ -141,9 +145,11 @@
                 <span id="recordMetaText">Origen: ingreso manual directo</span>
               </div>
               <div class="action-buttons">
-                <button type="button" id="saveDefaultsBtn" class="btn btn-ghost" title="Guardar los valores actuales como predeterminados para nuevos documentos">Guardar predeterminados</button>
-                <button type="button" id="clearDefaultsBtn" class="btn btn-ghost btn-danger-ghost hidden" title="Quitar valores predeterminados guardados">Quitar predeterminados</button>
                 <button type="button" id="clearFieldsBtn" class="btn btn-ghost">Limpiar</button>
+                <button type="button" id="nextTo5000Btn" class="btn btn-primary hidden" title="Continuar al Formato 5000 (Retiro Temporal) copiando los datos de este alumno">
+                  Siguiente
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </button>
                 <button type="submit" id="generateBtn" class="btn btn-success">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   Generar .docx
@@ -177,7 +183,7 @@
                 <input
                   id="historySearchInput"
                   type="search"
-                  placeholder="Buscar por nombre, c?dula, ticket, tr?mite o sede..."
+                  placeholder="Buscar por nombre, cédula, ticket, trámite o sede..."
                 />
               </div>
               <button type="submit" id="historySearchBtn" class="btn btn-primary btn-sm">Buscar</button>
@@ -185,9 +191,15 @@
             </div>
             <div class="history-filters">
               <div class="filter-field">
-                <label for="historyTramiteFilter">Tipo de tr?mite</label>
+                <label for="historyDocTypeFilter">Formato</label>
+                <select id="historyDocTypeFilter">
+                  <option value="">Todos los formatos</option>
+                </select>
+              </div>
+              <div class="filter-field">
+                <label for="historyTramiteFilter">Tipo de trámite</label>
                 <select id="historyTramiteFilter">
-                  <option value="">Todos los tr?mites</option>
+                  <option value="">Todos los trámites</option>
                 </select>
               </div>
               <div class="filter-field">

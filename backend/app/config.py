@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -27,6 +28,28 @@ def _validate_column_name(value: str) -> str:
     if not cleaned or UNSAFE_COLUMN_RE.search(cleaned):
         raise ValueError(f"Nombre de columna o tabla inválido: {value!r}")
     return cleaned
+
+
+DEFAULT_DOC_TYPE = "275"
+
+
+@dataclass(frozen=True)
+class DocumentTypeConfig:
+    """Configuración de una familia de documentos (plantilla, mapeo y reglas de salida)."""
+
+    id: str
+    label: str
+    template_path: Path
+    mapping_path: Path
+    output_filename_pattern: str
+    sync_to_sheets: bool = False
+
+    def public_payload(self) -> dict[str, str | bool]:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "sync_to_sheets": self.sync_to_sheets,
+        }
 
 
 class Settings(BaseSettings):
@@ -94,6 +117,43 @@ class Settings(BaseSettings):
         if explicit:
             return explicit
         return os.getenv("RENDER_GIT_COMMIT", "").strip() or "dev"
+
+
+def available_document_types() -> list[dict[str, str | bool]]:
+    """Catálogo de formatos disponibles en el selector de la interfaz."""
+    return [
+        {"id": "275", "label": "Formato 275", "sync_to_sheets": True},
+        {
+            "id": "5000_tdc",
+            "label": "Formato 5000 - Tripulante de Cabina (TDC)",
+            "sync_to_sheets": False,
+        },
+    ]
+
+
+def resolve_document_type(doc_type: str | None, settings: Settings) -> DocumentTypeConfig:
+    """Resuelve plantilla/mapeo por tipo de documento. El 275 conserva su configuración original."""
+    resolved = (doc_type or DEFAULT_DOC_TYPE).strip()
+    if resolved == "275":
+        return DocumentTypeConfig(
+            id="275",
+            label="Formato 275",
+            template_path=settings.resolve_path(settings.template_path),
+            mapping_path=settings.resolve_path(settings.mapping_path),
+            output_filename_pattern=settings.output_filename_pattern,
+            sync_to_sheets=True,
+        )
+    if resolved == "5000_tdc":
+        return DocumentTypeConfig(
+            id="5000_tdc",
+            label="Formato 5000 - Tripulante de Cabina (TDC)",
+            template_path=settings.resolve_path(Path("templates/formato_5000_tdc.docx")),
+            mapping_path=settings.resolve_path(Path("config/field_mapping_5000_tdc.json")),
+            output_filename_pattern="Formato_5000_TDC_{nombre_estudiante}_{numero_ticket}.docx",
+            sync_to_sheets=False,
+        )
+    supported = ", ".join(item["id"] for item in available_document_types())
+    raise ValueError(f"Tipo de documento no soportado: {resolved!r}. Válidos: {supported}")
 
 
 class SourceConfig(BaseModel):
@@ -178,6 +238,10 @@ class FieldDefinition(BaseModel):
     default: str = ""
     placeholder: str = ""
     aliases: list[str] = Field(default_factory=list)
+    # auto_today: la fecha de emisión se calcula en el backend al generar.
+    auto_today: bool = False
+    # hidden: se usa en la plantilla/historial pero no se muestra en el formulario.
+    hidden: bool = False
 
     @field_validator("template_var")
     @classmethod

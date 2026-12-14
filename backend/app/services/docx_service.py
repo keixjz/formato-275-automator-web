@@ -189,6 +189,8 @@ class DocxGeneratorService:
             raw_value = values.get(field.template_var)
             cleaned = "" if raw_value is None else str(raw_value).strip()
             value = cleaned or field.default
+            if field.auto_today:
+                value = datetime.now().strftime("%Y-%m-%d")
             value = self._format_template_value(field, value, not_applicable)
             keys = {field.template_var, *field.aliases, *(_normalize_placeholder(a) for a in field.aliases)}
             for key in keys:
@@ -205,6 +207,8 @@ class DocxGeneratorService:
         if value.strip().upper() in not_applicable:
             return value.strip()
         fmt = (field.format or "").lower()
+        if fmt == "date_long_es_lower":
+            return _format_spanish_long_date(value).lower()
         if field.type == "date" or fmt in {"date_long_es", "date_long_es_upper"}:
             formatted = _format_spanish_long_date(value)
             if fmt == "date_long_es_upper":

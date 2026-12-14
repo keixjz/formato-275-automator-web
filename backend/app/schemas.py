@@ -10,6 +10,14 @@ FieldInputType = Literal["text", "date", "number", "textarea", "select"]
 HistoryBackendType = Literal["github", "local"]
 
 
+class DocumentTypeSchema(BaseModel):
+    """Tipo de documento disponible en el selector de la interfaz."""
+
+    id: str
+    label: str
+    sync_to_sheets: bool = False
+
+
 class FieldMetadataSchema(BaseModel):
     """Definición de campo expuesta al frontend para construir el formulario."""
 
@@ -22,6 +30,8 @@ class FieldMetadataSchema(BaseModel):
     check_ambiguous: bool = True
     options: list[str] = Field(default_factory=list)
     placeholder: str = ""
+    default: str = ""
+    auto_today: bool = False
 
 
 class FieldValueSchema(BaseModel):
@@ -104,6 +114,7 @@ class HistoryItemSummarySchema(BaseModel):
     estatus: str = ""
     size_bytes: int = 0
     storage_backend: HistoryBackendType = "local"
+    doc_type: str = "275"
 
 
 class HistoryItemDetailSchema(HistoryItemSummarySchema):

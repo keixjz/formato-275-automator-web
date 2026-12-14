@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -13,10 +14,21 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .config import BASE_DIR, FieldMappingConfig, Settings, get_settings, load_field_mapping
+from .config import (
+    BASE_DIR,
+    DEFAULT_DOC_TYPE,
+    DocumentTypeConfig,
+    FieldMappingConfig,
+    Settings,
+    available_document_types,
+    get_settings,
+    load_field_mapping,
+    resolve_document_type,
+)
 from .database import check_data_source_health, get_db
 from .repositories.student_repository import StudentRepositoryProtocol, build_student_repository
 from .schemas import (
+    DocumentTypeSchema,
     FieldMetadataSchema,
     GenerateDocumentRequest,
     HealthResponseSchema,
@@ -48,6 +60,7 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=[
         "X-Generated-Filename",
+        "X-Document-Type",
         "Content-Disposition",
         "X-History-Saved",
         "X-History-Id",
@@ -107,16 +120,50 @@ def _docx_download_headers(filename: str, extra: dict[str, str] | None = None) -
     return headers
 
 
+def _resolve_type(doc_type: str | None, settings: Settings) -> DocumentTypeConfig:
+    try:
+        return resolve_document_type(doc_type, settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _load_mapping_for_type(
+    type_config: DocumentTypeConfig,
+    default_mapping: FieldMappingConfig,
+) -> FieldMappingConfig:
+    if type_config.id == DEFAULT_DOC_TYPE:
+        return default_mapping
+    try:
+        return load_field_mapping(type_config.mapping_path)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Error en mapeo {type_config.id}: {exc}") from exc
+
+
+@app.get("/api/config/document-types", response_model=list[DocumentTypeSchema])
+def list_document_types() -> list[DocumentTypeSchema]:
+    """Catálogo de formatos disponibles para el selector de la interfaz."""
+    return [DocumentTypeSchema(**item) for item in available_document_types()]
+
+
 @app.get("/api/health", response_model=HealthResponseSchema)
 def health_check(
+    doc_type: str = Query(default=DEFAULT_DOC_TYPE),
     settings: Settings = Depends(get_settings),
     db: Session | None = Depends(get_db),
     docx_service: DocxGeneratorService = Depends(get_docx_service),
     sheets_sync: SheetsSyncProtocol = Depends(get_sheets_sync_service),
 ) -> HealthResponseSchema:
-    """Verifica conexión a datos, plantilla 275, variables, historial y Google Sheets."""
+    """Verifica conexión a datos, plantilla activa, variables, historial y Google Sheets."""
+    type_config = _resolve_type(doc_type, settings)
+    if type_config.id == DEFAULT_DOC_TYPE:
+        inspection = docx_service.inspect_template()
+        sync_enabled = sheets_sync.enabled
+    else:
+        mapping = _load_mapping_for_type(type_config, docx_service.mapping)
+        inspection = DocxGeneratorService(type_config.template_path, mapping).inspect_template()
+        sync_enabled = False
+
     db_ok, db_err = check_data_source_health(settings, db)
-    inspection = docx_service.inspect_template()
     is_ok = db_ok and inspection.template_exists
     return HealthResponseSchema(
         status="ok" if is_ok else "degraded",
@@ -131,7 +178,7 @@ def health_check(
         history_backend=settings.history_backend(),
         history_repo=settings.github_history_repo if settings.history_backend() == "github" else "local",
         history_retention_days=settings.history_retention_days,
-        sheets_sync_enabled=sheets_sync.enabled,
+        sheets_sync_enabled=sync_enabled,
         sheets_target_sheet_name=settings.sheets_target_sheet_name,
         app_version=settings.effective_app_version(),
     )
@@ -139,28 +186,36 @@ def health_check(
 
 @app.get("/api/config/validation", response_model=ValidationRulesSchema)
 def get_validation_rules(
+    doc_type: str = Query(default=DEFAULT_DOC_TYPE),
+    settings: Settings = Depends(get_settings),
     mapping: FieldMappingConfig = Depends(get_mapping),
 ) -> ValidationRulesSchema:
-    """Expone las reglas de validación para que el frontend no las duplique."""
+    """Expone las reglas de validación del formato activo para el frontend."""
+    type_config = _resolve_type(doc_type, settings)
+    active_mapping = _load_mapping_for_type(type_config, mapping)
     return ValidationRulesSchema(
-        ambiguous_values=mapping.validation.ambiguous_values,
-        not_applicable_values=mapping.validation.not_applicable_values,
+        ambiguous_values=active_mapping.validation.ambiguous_values,
+        not_applicable_values=active_mapping.validation.not_applicable_values,
         tramite_profiles={
             name: TramiteProfileSchema(
                 not_applicable=profile.not_applicable,
                 copy_from=profile.copy_from,
                 note=profile.note,
             )
-            for name, profile in mapping.tramite_profiles.items()
+            for name, profile in active_mapping.tramite_profiles.items()
         },
     )
 
 
 @app.get("/api/config/fields", response_model=list[FieldMetadataSchema])
 def list_mapped_fields(
+    doc_type: str = Query(default=DEFAULT_DOC_TYPE),
+    settings: Settings = Depends(get_settings),
     mapping: FieldMappingConfig = Depends(get_mapping),
 ) -> list[FieldMetadataSchema]:
-    """Devuelve la metadata de campos configurada para construir formularios dinámicos."""
+    """Devuelve la metadata de campos del formato activo para construir formularios dinámicos."""
+    type_config = _resolve_type(doc_type, settings)
+    active_mapping = _load_mapping_for_type(type_config, mapping)
     return [
         FieldMetadataSchema(
             template_var=f.template_var,
@@ -172,8 +227,11 @@ def list_mapped_fields(
             check_ambiguous=f.check_ambiguous,
             options=f.options,
             placeholder=f.placeholder,
+            default=f.default,
+            auto_today=f.auto_today,
         )
-        for f in mapping.fields
+        for f in active_mapping.fields
+        if not f.hidden
     ]
 
 
@@ -335,16 +393,16 @@ def get_student(
     return record
 
 
-@app.post("/api/documents/275/generate")
-def generate_document_275(
+def _generate_document_response(
+    *,
     payload: GenerateDocumentRequest,
-    settings: Settings = Depends(get_settings),
-    repo: StudentRepositoryProtocol = Depends(get_repository),
-    docx_service: DocxGeneratorService = Depends(get_docx_service),
-    history_store: HistoryStoreProtocol = Depends(get_history_store),
-    sheets_sync: SheetsSyncProtocol = Depends(get_sheets_sync_service),
+    type_config: DocumentTypeConfig,
+    repo: StudentRepositoryProtocol,
+    docx_service: DocxGeneratorService,
+    history_store: HistoryStoreProtocol,
+    sheets_sync: SheetsSyncProtocol,
 ) -> StreamingResponse:
-    """Valida los campos, genera el .docx del Formato 275 y lo guarda en el historial."""
+    """Flujo común de validación, render, historial y Sheets para cualquier formato."""
     merged_values: dict[str, str] = {}
 
     if payload.record_id is not None:
@@ -361,6 +419,11 @@ def generate_document_275(
 
     for key, value in payload.fields.items():
         merged_values[key] = "" if value is None else str(value).strip()
+
+    # Los valores predeterminados del mapeo cuentan como respondidos.
+    for field in docx_service.mapping.fields:
+        if field.default and not merged_values.get(field.template_var):
+            merged_values[field.template_var] = field.default
 
     missing_required, ambiguous_fields = docx_service.validate_payload(merged_values)
     if (missing_required or ambiguous_fields) and not payload.allow_incomplete:
@@ -380,41 +443,96 @@ def generate_document_275(
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
             status_code=500,
-            detail=f"Error al renderizar la plantilla Word 275: {exc}",
+            detail=f"Error al renderizar la plantilla Word {type_config.id}: {exc}",
         ) from exc
 
     docx_bytes = docx_stream.getvalue()
-    filename = docx_service.build_output_filename(settings.output_filename_pattern, merged_values)
+    filename = docx_service.build_output_filename(
+        type_config.output_filename_pattern,
+        merged_values,
+    )
 
-    history_headers: dict[str, str] = {"X-History-Backend": history_store.backend_name}
+    response_headers: dict[str, str] = {
+        "X-History-Backend": history_store.backend_name,
+        "X-Document-Type": type_config.id,
+    }
     try:
         saved = history_store.save_document(
             filename=filename,
             content=docx_bytes,
             fields=merged_values,
+            doc_type=type_config.id,
+            doc_label=type_config.label,
         )
-        history_headers["X-History-Saved"] = "true"
-        history_headers["X-History-Id"] = saved.id
+        response_headers["X-History-Saved"] = "true"
+        response_headers["X-History-Id"] = saved.id
     except Exception as exc:  # noqa: BLE001
         logger.warning("No se pudo guardar el documento en el historial: %s", exc)
-        history_headers["X-History-Saved"] = "false"
-        history_headers["X-History-Error"] = quote(str(exc)[:200])
+        response_headers["X-History-Saved"] = "false"
+        response_headers["X-History-Error"] = quote(str(exc)[:200])
 
-    if payload.sync_to_sheets and sheets_sync.enabled:
+    if type_config.sync_to_sheets and payload.sync_to_sheets and sheets_sync.enabled:
         try:
             sync_res = sheets_sync.append_record(merged_values)
-            history_headers["X-Sheets-Synced"] = "true" if sync_res.synced else "false"
+            response_headers["X-Sheets-Synced"] = "true" if sync_res.synced else "false"
             if sync_res.row is not None:
-                history_headers["X-Sheets-Row"] = str(sync_res.row)
+                response_headers["X-Sheets-Row"] = str(sync_res.row)
         except Exception as exc:  # noqa: BLE001
             logger.warning("No se pudo registrar la fila en Google Sheets: %s", exc)
-            history_headers["X-Sheets-Synced"] = "false"
-            history_headers["X-Sheets-Error"] = quote(str(exc)[:200])
+            response_headers["X-Sheets-Synced"] = "false"
+            response_headers["X-Sheets-Error"] = quote(str(exc)[:200])
 
     return StreamingResponse(
         io.BytesIO(docx_bytes),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers=_docx_download_headers(filename, extra=history_headers),
+        headers=_docx_download_headers(filename, extra=response_headers),
+    )
+
+
+@app.post("/api/documents/275/generate")
+def generate_document_275(
+    payload: GenerateDocumentRequest,
+    settings: Settings = Depends(get_settings),
+    repo: StudentRepositoryProtocol = Depends(get_repository),
+    docx_service: DocxGeneratorService = Depends(get_docx_service),
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
+    sheets_sync: SheetsSyncProtocol = Depends(get_sheets_sync_service),
+) -> StreamingResponse:
+    """Endpoint original del Formato 275: conserva exactamente su comportamiento."""
+    type_config = _resolve_type(DEFAULT_DOC_TYPE, settings)
+    return _generate_document_response(
+        payload=payload,
+        type_config=type_config,
+        repo=repo,
+        docx_service=docx_service,
+        history_store=history_store,
+        sheets_sync=sheets_sync,
+    )
+
+
+@app.post("/api/documents/{doc_type}/generate")
+def generate_document_by_type(
+    doc_type: str,
+    payload: GenerateDocumentRequest,
+    settings: Settings = Depends(get_settings),
+    repo: StudentRepositoryProtocol = Depends(get_repository),
+    history_store: HistoryStoreProtocol = Depends(get_history_store),
+) -> StreamingResponse:
+    """Genera un documento de cualquier otro formato registrado (por ejemplo, 5000_tdc)."""
+    type_config = _resolve_type(doc_type, settings)
+    if type_config.id == DEFAULT_DOC_TYPE:
+        raise HTTPException(status_code=400, detail="Usa /api/documents/275/generate para el Formato 275.")
+
+    mapping = _load_mapping_for_type(type_config, load_field_mapping(settings.mapping_path))
+    docx_service = DocxGeneratorService(type_config.template_path, mapping)
+    sheets_sync = build_sheets_sync_service(settings=settings, mapping=mapping)
+    return _generate_document_response(
+        payload=payload,
+        type_config=type_config,
+        repo=repo,
+        docx_service=docx_service,
+        history_store=history_store,
+        sheets_sync=sheets_sync,
     )
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from sqlalchemy.orm import sessionmaker
 from backend.app.config import Settings, get_settings
 from backend.app.database import build_engine, get_db
 from backend.app.main import app
+from backend.app.services.docx_service import _format_spanish_long_date
 from scripts.create_sample_template import create_sample_template
 from scripts.init_demo_db import init_demo_database, init_demo_excel
 
@@ -694,3 +696,142 @@ def test_history_auto_purges_documents_older_than_40_days(tmp_path: Path) -> Non
     current = gh_store.search("")
     assert [c.id for c in current] == [gh_new.id]
     assert f"generated_history/docs/{gh_old.id}/ViejoGH.docx" in deleted_paths
+
+
+def _tdc_fields() -> dict[str, str]:
+    return {
+        "nombre_estudiante": "Isberlyn Derimar Moreno Matute",
+        "cedula_identidad": "31.120.876",
+        "numero_ticket": "7926",
+        "fecha_ticket": "2026-12-12",
+        "grupo": "TDC-95-LMV-D-VLN",
+        "firmante": "Keiler Rojas",
+        "materia_03": "77 PTS",
+        "materia_05": "84 PTS",
+    }
+
+
+def test_document_types_and_tdc_field_schema(test_client: TestClient) -> None:
+    types = test_client.get("/api/config/document-types")
+    assert types.status_code == 200
+    assert [item["id"] for item in types.json()] == ["275", "5000_tdc"]
+    assert next(item for item in types.json() if item["id"] == "5000_tdc")["sync_to_sheets"] is False
+
+    fields = test_client.get("/api/config/fields", params={"doc_type": "5000_tdc"})
+    assert fields.status_code == 200
+    vars_ = [item["template_var"] for item in fields.json()]
+    assert "fecha_emision" not in vars_  # campo automático, no se muestra en el formulario
+    for index in range(1, 11):
+        assert f"materia_{index:02d}" in vars_
+    assert "nombre_estudiante" in vars_
+    assert "numero_ticket" in vars_
+
+    rules = test_client.get("/api/config/validation", params={"doc_type": "5000_tdc"})
+    assert rules.status_code == 200
+    body = rules.json()
+    assert "N/A" not in body["ambiguous_values"]
+    assert "PENDIENTE" in body["ambiguous_values"]
+    assert body["tramite_profiles"] == {}
+
+
+def test_tdc_health_uses_tdc_template_without_sheets(test_client: TestClient) -> None:
+    res = test_client.get("/api/health", params={"doc_type": "5000_tdc"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["template_exists"] is True
+    assert "formato_5000_tdc.docx" in body["template_path"]
+    assert body["unmapped_template_variables"] == []
+    assert body["sheets_sync_enabled"] is False
+
+
+def test_generate_5000_tdc_renders_and_does_not_sync_sheets(test_client: TestClient) -> None:
+    res = test_client.post(
+        "/api/documents/5000_tdc/generate",
+        json={"fields": _tdc_fields(), "sync_to_sheets": True},
+    )
+    assert res.status_code == 200
+    assert res.headers["X-Document-Type"] == "5000_tdc"
+    assert "X-Sheets-Synced" not in res.headers
+    assert "Formato_5000_TDC" in res.headers["X-Generated-Filename"]
+
+    text = _extract_docx_text(Document(io.BytesIO(res.content)))
+    today = datetime.now().strftime("%Y-%m-%d")
+    expected_date = _format_spanish_long_date(today).lower()
+    assert f"Barquisimeto, {expected_date}" in text
+    assert "Isberlyn Derimar Moreno Matute" in text
+    assert "31.120.876" in text
+    assert "7926" in text
+    assert "TDC-95-LMV-D-VLN" in text
+    assert "77 PTS" in text
+    assert "84 PTS" in text
+    assert "Por cursar" in text
+    assert "Keiler Rojas" in text
+    assert "Solicitante" in text
+
+    history = test_client.get("/api/history").json()["items"]
+    saved = next(item for item in history if item["id"] == res.headers["X-History-Id"])
+    assert saved["doc_type"] == "5000_tdc"
+
+
+def test_tdc_validation_blocks_missing_required_and_ambiguous(test_client: TestClient) -> None:
+    incomplete = dict(_tdc_fields())
+    incomplete.pop("numero_ticket")
+    res = test_client.post(
+        "/api/documents/5000_tdc/generate",
+        json={"fields": incomplete, "allow_incomplete": False},
+    )
+    assert res.status_code == 422
+    assert "Número de ticket" in res.json()["detail"]["missing_required_fields"]
+
+    ambiguous = dict(_tdc_fields())
+    ambiguous["grupo"] = "PENDIENTE"
+    res = test_client.post(
+        "/api/documents/5000_tdc/generate",
+        json={"fields": ambiguous, "allow_incomplete": False},
+    )
+    assert res.status_code == 422
+    assert "Grupo al que corresponde" in res.json()["detail"]["ambiguous_fields"]
+
+    not_applicable = dict(_tdc_fields())
+    not_applicable["materia_01"] = "N/A"
+    res = test_client.post(
+        "/api/documents/5000_tdc/generate",
+        json={"fields": not_applicable, "allow_incomplete": False},
+    )
+    assert res.status_code == 200
+
+
+def test_275_alias_keeps_doc_type_default(test_client: TestClient) -> None:
+    search = test_client.get("/api/students/search", params={"q": "Ana Sofia"}).json()
+    record = search["records"][0]
+    fields = {f["key"]: f["value"] for f in record["fields"]}
+    for key in ("numero_ticket", "grupo_actual", "instructor"):
+        if not fields.get(key) or fields[key].strip().upper() in {"PENDIENTE", "POR DEFINIR"}:
+            fields[key] = "Dato corregido"
+    res = test_client.post(
+        "/api/documents/275/generate",
+        json={"fields": fields, "record_id": record["record_id"]},
+    )
+    assert res.status_code == 200
+    assert res.headers["X-Document-Type"] == "275"
+    history = test_client.get("/api/history").json()["items"]
+    saved = next(item for item in history if item["id"] == res.headers["X-History-Id"])
+    assert saved["doc_type"] == "275"
+
+
+def test_frontend_exposes_next_to_5000_sync_for_retiro_temporal(test_client: TestClient) -> None:
+    index_res = test_client.get("/")
+    assert index_res.status_code == 200
+    assert 'id="saveDefaultsBtn"' not in index_res.text
+    assert 'id="clearDefaultsBtn"' not in index_res.text
+    clear_idx = index_res.text.index('id="clearFieldsBtn"')
+    next_idx = index_res.text.index('id="nextTo5000Btn"')
+    gen_idx = index_res.text.index('id="generateBtn"')
+    assert clear_idx < next_idx < gen_idx
+
+    js_res = test_client.get("/static/app.js")
+    assert js_res.status_code == 200
+    assert "isRetiroTemporalSelected" in js_res.text
+    assert "build5000TdcCarryOverFrom275" in js_res.text
+    assert "goTo5000From275" in js_res.text

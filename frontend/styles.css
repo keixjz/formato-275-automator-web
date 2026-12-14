@@ -231,6 +231,20 @@ svg { flex-shrink: 0; }
 .page-title { font-size: 30px; line-height: 1.15; font-weight: 800; color: #f8fafc; letter-spacing: -.01em; }
 .page-subtitle { margin-top: 8px; color: var(--text-muted); font-size: 14px; max-width: 760px; }
 .topbar-right { display: flex; align-items: center; gap: 10px; padding-top: 6px; position: relative; }
+.doc-type-control { display: flex; flex-direction: column; gap: 5px; }
+.doc-type-control label {
+  font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-muted);
+}
+.doc-type-control select {
+  min-width: 240px; max-width: 380px; height: 38px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 9px; background: #141b26;
+  color: #e8eef7; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-theme="light"] .doc-type-control select {
+  background: #ffffff; color: #374151; border-color: #d5d8e2;
+}
 .btn-icon { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 10px; }
 .theme-menu-wrap { position: relative; }
 .theme-menu {
@@ -256,26 +270,27 @@ svg { flex-shrink: 0; }
 
 /* History filters */
 .history-filters {
-  display: grid;
-  grid-template-columns: minmax(160px, 1.2fr) minmax(140px, .7fr) minmax(140px, .7fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px 12px;
   margin-top: 12px;
-  align-items: end;
+  align-items: flex-end;
 }
-.filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 165px; }
+.filter-field input[type="date"] { min-width: 130px; }
 .filter-field label { font-size: 11px; font-weight: 700; color: var(--text-muted); }
 .filter-field select, .filter-field input[type="date"] {
-  width: 100%; min-width: 0; padding: 10px 12px; border-radius: 10px;
+  width: 100%; min-width: 0; padding: 9px 10px; border-radius: 10px;
   border: 1px solid #3b4a61; background: var(--bg-input); color: #f1f5f9;
   font-size: 13px; min-height: 40px;
 }
 .filter-field select {
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 12px center; padding-right: 36px;
+  padding-right: 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .filter-field select option { background: #0f172a; color: #e5e7eb; }
-.filter-actions { justify-content: flex-end; }
+.filter-actions { flex: 0 0 auto; justify-content: flex-end; }
+.filter-actions .btn { white-space: nowrap; height: 40px; }
 .filter-label-spacer { visibility: hidden; }
 
 
