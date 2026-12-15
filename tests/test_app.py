@@ -828,6 +828,9 @@ def test_frontend_exposes_next_to_5000_sync_for_retiro_temporal(test_client: Tes
     assert 'id="clearDefaultsBtn"' not in index_res.text
     assert 'id="generateBothBox"' in index_res.text
     assert 'id="backTo275Btn"' in index_res.text
+    assert 'id="generateBothNote"' in index_res.text
+    assert 'Guardar 275 y continuar a 5000' in index_res.text
+    assert 'id="nextTo5000Note"' in index_res.text
     clear_idx = index_res.text.index('id="clearFieldsBtn"')
     next_idx = index_res.text.index('id="nextTo5000Btn"')
     gen_idx = index_res.text.index('id="generateBtn"')
@@ -835,12 +838,23 @@ def test_frontend_exposes_next_to_5000_sync_for_retiro_temporal(test_client: Tes
 
     js_res = test_client.get("/static/app.js")
     assert js_res.status_code == 200
+    assert 'id="quickStudentSearchInput"' in index_res.text
+    assert 'sticky-actions' in index_res.text
     assert "isRetiroTemporalSelected" in js_res.text
     assert "resolve5000DocTypeFrom275" in js_res.text
     assert "build5000CarryOverFrom275" in js_res.text
     assert "goTo5000From275" in js_res.text
     assert "isCombined275And5000Active" in js_res.text
-    assert "Generar ambos (275 y 5000)" in js_res.text
+    assert "Generar 275 +" in js_res.text
+    assert "Se copiarán del 275" in js_res.text
+    assert "js-duplicate-history" in js_res.text
+    assert "createMateriaCard" in js_res.text
+    assert "parseMateriaState" in js_res.text
+    css_res = test_client.get("/static/styles.css")
+    assert css_res.status_code == 200
+    assert ".materia-card" in css_res.text
+    assert ".quick-student-dropdown" in css_res.text
+    assert ".next-action-note" in css_res.text
 
 
 def _ppa_fields() -> dict[str, str]:

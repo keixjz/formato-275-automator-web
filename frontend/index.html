@@ -43,7 +43,7 @@
         <div class="stat-card subtle">
           <div class="stat-label">Sincronización</div>
           <div class="stat-value" id="syncStatValue">GitHub + Sheets</div>
-          <div class="stat-hint" id="syncStatHint">Historial privado y registro automático</div>
+          <div class="stat-hint" id="syncStatHint">Historial y registro en Google Sheets (solo Formato 275).</div>
         </div>
       </div>
 
@@ -57,12 +57,12 @@
       <header class="main-topbar">
         <div>
           <p class="eyebrow">Mesa de trabajo</p>
-          <h2 class="page-title">Generar constancia</h2>
-          <p class="page-subtitle"></p>
+          <h2 class="page-title" id="pageTitle">Generar constancia</h2>
+          <p class="page-subtitle" id="pageSubtitle">Selecciona el formato, completa los datos y genera el documento.</p>
         </div>
         <div class="topbar-right">
           <div class="doc-type-control" id="docTypeControl">
-            <span class="topbar-control-label" id="docTypeControlLabel">Formato</span>
+            <span class="topbar-control-label" id="docTypeControlLabel">Formato activo</span>
             <select id="docTypeSelect" class="sr-only" tabindex="-1" aria-hidden="true"></select>
             <button
               type="button"
@@ -137,12 +137,25 @@
           <div id="validationBanner" class="banner hidden" role="status"></div>
 
           <form id="previewForm" class="preview-form" novalidate>
+            <div class="quick-student-search" id="quickStudentSearch">
+              <div class="input-icon-wrap">
+                <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input
+                  id="quickStudentSearchInput"
+                  type="search"
+                  placeholder="Buscar alumno del historial por nombre, cédula o ticket para autocompletar..."
+                  autocomplete="off"
+                />
+              </div>
+              <div id="quickStudentDropdown" class="quick-student-dropdown hidden" role="listbox" aria-label="Coincidencias de alumnos"></div>
+            </div>
+
             <div id="fieldsContainer" class="fields-groups"></div>
 
             <div id="incompleteConfirmBox" class="confirm-box hidden">
               <label class="checkbox-label">
                 <input type="checkbox" id="allowIncompleteCheckbox" />
-                <span>Confirmo que revisé las alertas y deseo generar <span id="incompleteFormatLabel">Formato 275</span> aunque existan campos faltantes o ambiguos.</span>
+                <span>Confirmo que revis? las alertas y deseo generar <span id="incompleteFormatLabel">Formato 275</span> aunque existan campos faltantes o ambiguos.</span>
               </label>
             </div>
 
@@ -155,23 +168,27 @@
 
             <div id="generateBothBox" class="sheets-sync-box hidden">
               <div class="draft-banner-row">
-                <span>
-                  Al generar se descargarán <strong>ambos documentos</strong>: <strong>Formato 275</strong> (con respaldo y registro en Google Sheets si está activo) y <strong id="generateBothFormatLabel">Formato 5000</strong>.
+                <span id="generateBothText">
+                  Se descargarán <strong>2 archivos</strong>: <strong>Formato 275</strong> y <strong id="generateBothFormatLabel">Formato 5000</strong>. El 275 se guarda en historial y se registra en Google Sheets (si está activo).
                 </span>
                 <button type="button" id="backTo275Btn" class="btn btn-ghost btn-xs">← Volver al 275</button>
               </div>
+              <p class="bundle-note" id="generateBothNote">Se copiarán del 275: nombre, cédula, ticket, fecha de ticket, grupo y firmante.</p>
             </div>
 
             <footer class="preview-actions sticky-actions">
               <div class="action-meta">
                 <span id="recordMetaText">Origen: ingreso manual directo</span>
               </div>
-              <div class="action-buttons">
+                            <div class="action-buttons">
                 <button type="button" id="clearFieldsBtn" class="btn btn-ghost">Limpiar</button>
-                <button type="button" id="nextTo5000Btn" class="btn btn-primary hidden" title="Continuar al Formato 5000 (Retiro Temporal) copiando los datos de este alumno">
-                  Siguiente
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-                </button>
+                <div id="nextTo5000Wrap" class="next-action-wrap hidden">
+                  <button type="button" id="nextTo5000Btn" class="btn btn-primary" title="Guarda en este navegador los datos del 275 y continúa al Formato 5000 copiando los datos del alumno">
+                    Guardar 275 y continuar a 5000
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                  </button>
+                  <span class="next-action-note" id="nextTo5000Note">Se copiarán: nombre, cédula, ticket, fecha, grupo y firmante.</span>
+                </div>
                 <button type="submit" id="generateBtn" class="btn btn-success">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   Generar .docx

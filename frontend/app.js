@@ -41,9 +41,11 @@ function storageKeys() {
 
 let _draftSaveTimer = null;
 
+const SHEETS_URL = "https://docs.google.com/spreadsheets/d/1pU55248LRa9igDzhTQxnaJycN6tBLZ-ElErWWLliR1U/edit?pli=1&gid=886131582#gid=886131582";
+
 const AUTO_OBSERVACIONES_POR_TRAMITE = {
-  "Retiro Temporal": "Se hace constar que el alumno solicito un Retiro Temporal mediante un ticket de soporte, asi su trámite administrativo tipo I (Retiro Temporal)",
-  "Retiro Definitivo": "Se hace constar que el alumno solicito un Retiro Definitivo mediante un ticket de soporte, asi su trámite administrativo tipo I (Retiro Definitivo)",
+  "Retiro Temporal": "Se hace constar que el alumno solicitó un Retiro Temporal mediante un ticket de soporte, así su trámite administrativo tipo I (Retiro Temporal)",
+  "Retiro Definitivo": "Se hace constar que el alumno solicitó un Retiro Definitivo mediante un ticket de soporte, así su trámite administrativo tipo I (Retiro Definitivo)",
 };
 
 function toUpperSet(values) {
@@ -394,6 +396,9 @@ const els = {
   incompleteFormatLabel: document.getElementById("incompleteFormatLabel"),
   syncStatValue: document.getElementById("syncStatValue"),
   syncStatHint: document.getElementById("syncStatHint"),
+  pageTitle: document.getElementById("pageTitle"),
+  pageSubtitle: document.getElementById("pageSubtitle"),
+  generateBothNote: document.getElementById("generateBothNote"),
   healthBar: document.getElementById("healthBar"),
   systemAlert: document.getElementById("systemAlert"),
   toggleHistoryBtn: document.getElementById("toggleHistoryBtn"),
@@ -421,6 +426,9 @@ const els = {
   validationSummaryBadge: document.getElementById("validationSummaryBadge"),
   validationBanner: document.getElementById("validationBanner"),
   previewForm: document.getElementById("previewForm"),
+  quickStudentSearch: document.getElementById("quickStudentSearch"),
+  quickStudentSearchInput: document.getElementById("quickStudentSearchInput"),
+  quickStudentDropdown: document.getElementById("quickStudentDropdown"),
   fieldsContainer: document.getElementById("fieldsContainer"),
   incompleteConfirmBox: document.getElementById("incompleteConfirmBox"),
   allowIncompleteCheckbox: document.getElementById("allowIncompleteCheckbox"),
@@ -453,6 +461,10 @@ function setFieldValue(key, value) {
   state.editedValues[key] = next;
   const wrap = els.fieldsContainer.querySelector(`[data-field-key="${key}"]`);
   if (!wrap) return;
+  if (typeof wrap._syncMateriaCard === "function") {
+    wrap._syncMateriaCard(next);
+    return;
+  }
   const select = wrap.querySelector("select");
   const input = wrap.querySelector("input:not(.date-picker-native), textarea");
   if (select) {
@@ -630,10 +642,16 @@ function resolve5000DocTypeFrom275(sourceValues) {
 function updateNextFormatButtonVisibility() {
   if (!els.nextTo5000Btn) return;
   const show = isRetiroTemporalSelected();
-  els.nextTo5000Btn.classList.toggle("hidden", !show);
+  const wrap = document.getElementById("nextTo5000Wrap");
+  if (wrap) wrap.classList.toggle("hidden", !show);
+  else els.nextTo5000Btn.classList.toggle("hidden", !show);
   if (show) {
     const targetId = resolve5000DocTypeFrom275(state.editedValues);
-    els.nextTo5000Btn.title = `Continuar a ${docTypeLabel(targetId)} copiando los datos de este alumno`;
+    const targetLabel = docTypeLabel(targetId);
+    els.nextTo5000Btn.title = `Guarda los datos del 275 en este navegador y continúa a ${targetLabel}.`;
+    els.nextTo5000Btn.setAttribute("aria-label", `Guardar 275 y continuar a ${targetLabel}`);
+    const note = document.getElementById("nextTo5000Note");
+    if (note) note.textContent = `Se copiarán: nombre, cédula, ticket, fecha, grupo y firmante.`;
   }
 }
 
@@ -680,9 +698,19 @@ function updateGenerateBundleUI() {
   const combined = isCombined275And5000Active();
   if (els.generateBothBox) els.generateBothBox.classList.toggle("hidden", !combined);
   if (els.generateBothFormatLabel) els.generateBothFormatLabel.textContent = currentDocType().label;
+  if (els.generateBothNote) {
+    els.generateBothNote.textContent = "Se copiarán del 275: nombre, cédula, ticket, fecha de ticket, grupo y firmante. Revisa las materias antes de generar.";
+  }
   if (els.generateBtn && !els.generateBtn.dataset.loading) {
-    const label = combined ? "Generar ambos (275 y 5000)" : "Generar .docx";
+    const label = combined ? `Generar 275 + ${docTypeBadgeText(state.docType)}` : "Generar .docx";
     els.generateBtn.innerHTML = `${GENERATE_ICON_SVG} ${label}`;
+    els.generateBtn.title = combined
+      ? "Descarga dos archivos: Formato 275 y el Formato 5000 actual."
+      : `Descarga solo ${currentDocType().label}.`;
+  }
+  if (els.pageTitle) {
+    const type = currentDocType();
+    els.pageTitle.textContent = combined ? `Paso 2: ${type.label}` : `Generar ${type.label}`;
   }
 }
 
@@ -723,6 +751,11 @@ async function backTo275FromBundle() {
     await switchDocumentType("275");
     return;
   }
+  const hasChanges = Boolean(state.schemaFields.length);
+  if (hasChanges) {
+    const ok = window.confirm("¿Volver al Formato 275? Se conservarán los datos copiados del 5000 (nombre, cédula, ticket, fecha, grupo y firmante).");
+    if (!ok) return;
+  }
   const mergedFields = buildSynced275FieldsForBundle(pending.fields, state.editedValues);
   await switchDocumentType("275", {
     restorePending275: {
@@ -742,11 +775,23 @@ function applyDocTypeToUI() {
   const supportsSheets = Boolean(type.sync_to_sheets);
   if (els.syncToSheetsBox) els.syncToSheetsBox.classList.toggle("hidden", !supportsSheets);
   if (els.syncToSheetsCheckbox && !supportsSheets) els.syncToSheetsCheckbox.checked = false;
-  if (els.syncStatValue) els.syncStatValue.textContent = supportsSheets ? "GitHub + Sheets" : "GitHub";
+  if (els.syncStatValue) els.syncStatValue.textContent = supportsSheets ? "Historial + Sheets" : "Solo historial";
   if (els.syncStatHint) {
     els.syncStatHint.textContent = supportsSheets
-      ? "Historial privado y registro automático"
-      : "Historial privado (sin Sheets)";
+      ? "Respaldo en GitHub y registro en Google Sheets."
+      : "Respaldo en GitHub. Este formato no se registra en Sheets.";
+  }
+  if (els.pageTitle) {
+    els.pageTitle.textContent = isCombined275And5000Active()
+      ? `Paso 2: ${type.label}`
+      : `Generar ${type.label}`;
+  }
+  if (els.pageSubtitle) {
+    els.pageSubtitle.textContent = isCombined275And5000Active()
+      ? "Revisa los datos del 5000. Al generar se descargarán 275 y 5000."
+      : (type.id === "275"
+          ? "Completa los datos y genera el Formato 275."
+          : "Completa los datos y genera este formato (sin registro en Sheets).");
   }
   updateNextFormatButtonVisibility();
   updateGenerateBundleUI();
@@ -799,11 +844,11 @@ async function switchDocumentType(docType, opts = {}) {
     applyCarryOverToCurrentForm(opts.carryOverFrom275);
     saveDraftNow();
     updateValidationUI();
-    els.recordMetaText.textContent = "Sincronizado desde Formato 275 (Retiro Temporal) · Al generar se descargan ambos";
+    els.recordMetaText.textContent = "Datos copiados del 275. Al generar se descargarán 275 y 5000.";
     showFeedback(
       "ok",
-      "Datos sincronizados desde el Formato 275",
-      'Los datos repetidos del alumno se completaron automáticamente. Solo ajusta las materias correspondientes; al pulsar "Generar ambos (275 y 5000)" se descargarán los dos documentos.'
+      "Datos copiados del Formato 275",
+      `Se completaron: nombre, cédula, ticket, fecha, grupo y firmante. Revisa las materias y pulsa \"Generar 275 + ${docTypeBadgeText(state.docType)}\" para descargar ambos.`
     );
     els.previewSection?.scrollIntoView({ behavior: "smooth", block: "start" });
   } else if (opts.restorePending275) {
@@ -839,11 +884,10 @@ function enterManualMode(opts = {}) {
   applyDocTypeToUI();
 
   if (els.allowIncompleteCheckbox) els.allowIncompleteCheckbox.checked = false;
-  els.previewEyebrow.textContent = "Ingreso manual de datos";
-  els.previewTitle.textContent = `Datos para generar ${currentDocType().label}`;
-  els.previewSubtitle.textContent =
-    "Completa los campos del trámite y genera el Word (.docx) listo para imprimir o enviar.";
-  els.recordMetaText.textContent = "Origen: ingreso manual directo";
+  els.previewEyebrow.textContent = "Ingreso manual";
+  els.previewTitle.textContent = `Datos para ${currentDocType().label}`;
+  els.previewSubtitle.textContent = "";
+  els.recordMetaText.textContent = "Origen: ingreso manual";
 
   renderFieldsForm(state.schemaFields);
   updateValidationUI();
@@ -951,7 +995,7 @@ function renderHistoryList(items, query) {
   const safeQuery = String(query || "").trim();
   if (!items.length) {
     if (safeQuery || hasFilters) {
-      els.historyList.innerHTML = `<div class="history-empty">No se encontraron documentos con los filtros seleccionados.</div>`;
+      els.historyList.innerHTML = `<div class="history-empty">No hay resultados con esos filtros.</div>`;
     } else {
       els.historyList.innerHTML = '<div class="history-empty">Aún no hay documentos generados en el historial. Llena el formulario para emitir el primero.</div>';
     }
@@ -984,10 +1028,16 @@ function renderHistoryList(items, query) {
           </div>
           <div class="history-item-actions">
             <button type="button" class="btn btn-ghost btn-sm js-load-history" data-id="${escapeHtml(item.id)}">
-              Cargar datos
+              Cargar
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm js-duplicate-history" data-id="${escapeHtml(item.id)}" title="Cargar como nuevo registro (sin vincular al historial original)">
+              Duplicar
             </button>
             <a class="btn btn-primary btn-sm" href="/api/history/${encodeURIComponent(item.id)}/download" download="${escapeHtml(item.filename)}">
-              Descargar .docx
+              Descargar
+            </a>
+            <a class="btn btn-ghost btn-sm" href="${escapeHtml(SHEETS_URL)}" target="_blank" rel="noopener noreferrer" title="Abrir Google Sheets (registro de trámites 275)">
+              Sheets
             </a>
             <button type="button" class="btn btn-ghost btn-sm btn-danger-ghost js-delete-history" data-id="${escapeHtml(item.id)}">
               Eliminar
@@ -1001,7 +1051,13 @@ function renderHistoryList(items, query) {
   els.historyList.querySelectorAll(".js-load-history").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = btn.getAttribute("data-id");
-      if (id) loadHistoryIntoForm(id);
+      if (id) loadHistoryIntoForm(id, { duplicate: false });
+    });
+  });
+  els.historyList.querySelectorAll(".js-duplicate-history").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-id");
+      if (id) loadHistoryIntoForm(id, { duplicate: true });
     });
   });
 
@@ -1013,7 +1069,7 @@ function renderHistoryList(items, query) {
   });
 }
 
-async function loadHistoryIntoForm(docId) {
+async function loadHistoryIntoForm(docId, opts = {}) {
   clearFeedback();
   try {
     const res = await fetch(`/api/history/${encodeURIComponent(docId)}`);
@@ -1029,7 +1085,7 @@ async function loadHistoryIntoForm(docId) {
       await switchDocumentType(wantedType, { keepValues: true, clearPending275: true });
     }
 
-    state.loadedHistoryId = detail.id;
+    state.loadedHistoryId = opts.duplicate ? null : detail.id;
     state.validationActive = true;
     state.editedValues = {};
     applyDocTypeToUI();
@@ -1046,10 +1102,17 @@ async function loadHistoryIntoForm(docId) {
       state.editedValues.nombre_tramite || state.editedValues.caso || "";
 
     els.allowIncompleteCheckbox.checked = false;
-    els.previewEyebrow.textContent = "Cargado desde historial - Editable";
-    els.previewTitle.textContent = detail.apellidos_nombres || detail.filename;
-    els.previewSubtitle.textContent = `Emitido el ${formatHistoryDate(detail.created_at)}. Puedes editar cualquier campo y generar una nueva copia.`;
-    els.recordMetaText.textContent = `Basado en historial ID: ${detail.id}`;
+    if (opts.duplicate) {
+      els.previewEyebrow.textContent = "Duplicado del historial";
+      els.previewTitle.textContent = detail.apellidos_nombres || detail.filename;
+      els.previewSubtitle.textContent = `Copiado de ${formatHistoryDate(detail.created_at)}. Se guardará como nuevo registro.`;
+      els.recordMetaText.textContent = `Origen: duplicado de ${detail.id}`;
+    } else {
+      els.previewEyebrow.textContent = "Cargado desde historial";
+      els.previewTitle.textContent = detail.apellidos_nombres || detail.filename;
+      els.previewSubtitle.textContent = `Emitido ${formatHistoryDate(detail.created_at)}.`;
+      els.recordMetaText.textContent = `Historial: ${detail.id}`;
+    }
 
     renderFieldsForm(state.schemaFields);
     updateValidationUI();
@@ -1230,6 +1293,187 @@ function createDateControl(field) {
   return wrap;
 }
 
+function isMateriaField(field) {
+  return state.docType !== "275" && /^materia_\d+$/i.test(String(field?.key || ""));
+}
+
+function parseMateriaState(rawValue, defaultVal) {
+  const def = defaultVal || "Por cursar";
+  const raw = String(rawValue ?? "").trim();
+  if (!raw || normText(raw) === normText(def) || normText(raw) === "por cursar" || normText(raw) === "(por cursar)") {
+    return { mode: "pending", inputText: "", storedValue: def, numeric: null };
+  }
+  const numMatch = raw.match(/^\s*(\d+(?:[.,]\d+)?)\s*(?:pts|puntos)?\s*$/i);
+  if (numMatch) {
+    const scoreStr = numMatch[1].replace(",", ".");
+    const numVal = Number(scoreStr);
+    return {
+      mode: "score",
+      inputText: numMatch[1],
+      storedValue: `${numMatch[1]} PTS`,
+      numeric: Number.isFinite(numVal) ? numVal : null
+    };
+  }
+  return { mode: "score", inputText: raw, storedValue: raw, numeric: null };
+}
+
+function updateMateriasGroupSummary(groupEl) {
+  if (!groupEl) return;
+  const pill = groupEl.querySelector(".materia-summary-pill");
+  if (!pill) return;
+  const cards = Array.from(groupEl.querySelectorAll('.materia-card'));
+  let withScore = 0;
+  let pending = 0;
+  cards.forEach((card) => {
+    if (card.classList.contains("is-score-mode")) withScore += 1;
+    else pending += 1;
+  });
+  pill.textContent = `${withScore} con nota · ${pending} por cursar`;
+}
+
+function createMateriaCard(field, groupEl) {
+  const defaultText = field.default || "Por cursar";
+  const card = document.createElement("div");
+  card.className = "field-control materia-card";
+  card.dataset.fieldKey = field.key;
+  card.dataset.isMateriaCard = "1";
+
+  const head = document.createElement("div");
+  head.className = "materia-card-head";
+
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "materia-title-wrap";
+
+  const label = document.createElement("label");
+  label.className = "materia-title";
+  label.setAttribute("for", `field_${field.key}`);
+  label.textContent = field.label;
+
+  const varTag = document.createElement("span");
+  varTag.className = "field-var-tag";
+  varTag.textContent = `{{ ${field.key} }}`;
+  titleWrap.append(label, varTag);
+
+  const toggle = document.createElement("div");
+  toggle.className = "materia-toggle";
+
+  const btnPending = document.createElement("button");
+  btnPending.type = "button";
+  btnPending.className = "materia-toggle-btn is-pending";
+  btnPending.textContent = "Por cursar";
+
+  const btnScore = document.createElement("button");
+  btnScore.type = "button";
+  btnScore.className = "materia-toggle-btn is-score";
+  btnScore.textContent = "Nota PTS";
+
+  toggle.append(btnPending, btnScore);
+  head.append(titleWrap, toggle);
+
+  const body = document.createElement("div");
+  body.className = "materia-card-body";
+
+  const statusPill = document.createElement("span");
+  statusPill.className = "materia-status-pill is-pending";
+
+  const input = document.createElement("input");
+  input.id = `field_${field.key}`;
+  input.name = field.key;
+  input.type = "text";
+  input.className = "materia-score-input";
+  input.setAttribute("inputmode", "decimal");
+  input.placeholder = "Ej. 77";
+
+  body.append(statusPill, input);
+  card.append(head, body);
+
+  function renderVisualState(parsed, forceMode = null) {
+    const mode = forceMode || parsed.mode;
+    const isScore = mode === "score";
+    card.classList.toggle("is-score-mode", isScore);
+    btnPending.classList.toggle("active", !isScore);
+    btnScore.classList.toggle("active", isScore);
+
+    if (!isScore) {
+      statusPill.className = "materia-status-pill is-pending";
+      statusPill.textContent = defaultText;
+      if (document.activeElement !== input) input.value = "";
+    } else {
+      if (document.activeElement !== input) input.value = parsed.inputText;
+      if (!parsed.inputText) {
+        statusPill.className = "materia-status-pill is-pending";
+        statusPill.textContent = "Escribe nota";
+      } else if (parsed.numeric !== null && parsed.numeric >= 75) {
+        statusPill.className = "materia-status-pill is-pass";
+        statusPill.textContent = `${parsed.storedValue} ✓ Aprobado`;
+      } else if (parsed.numeric !== null && parsed.numeric < 75) {
+        statusPill.className = "materia-status-pill is-warn";
+        statusPill.textContent = parsed.storedValue;
+      } else {
+        statusPill.className = "materia-status-pill is-pending";
+        statusPill.textContent = parsed.storedValue;
+      }
+    }
+    updateMateriasGroupSummary(groupEl);
+  }
+
+  btnPending.addEventListener("click", () => {
+    state.editedValues[field.key] = defaultText;
+    input.value = "";
+    renderVisualState(parseMateriaState(defaultText, defaultText), "pending");
+    updateValidationUI();
+    scheduleDraftSave();
+  });
+
+  btnScore.addEventListener("click", () => {
+    const currentParsed = parseMateriaState(state.editedValues[field.key], defaultText);
+    renderVisualState(currentParsed, "score");
+    input.focus();
+    input.select();
+  });
+
+  input.addEventListener("focus", () => {
+    if (!card.classList.contains("is-score-mode")) {
+      const currentParsed = parseMateriaState(state.editedValues[field.key], defaultText);
+      renderVisualState(currentParsed, "score");
+    }
+  });
+
+  input.addEventListener("input", () => {
+    const raw = input.value.trim();
+    if (!raw) {
+      state.editedValues[field.key] = defaultText;
+      renderVisualState({ mode: "score", inputText: "", storedValue: "", numeric: null }, "score");
+    } else {
+      const parsed = parseMateriaState(raw, defaultText);
+      state.editedValues[field.key] = parsed.storedValue;
+      renderVisualState(parsed, parsed.mode);
+    }
+    updateValidationUI();
+    scheduleDraftSave();
+  });
+
+  input.addEventListener("blur", () => {
+    if (!input.value.trim()) {
+      state.editedValues[field.key] = defaultText;
+      renderVisualState(parseMateriaState(defaultText, defaultText), "pending");
+      updateValidationUI();
+      scheduleDraftSave();
+    }
+  });
+
+  card._syncMateriaCard = (nextValue) => {
+    const parsed = parseMateriaState(nextValue, defaultText);
+    state.editedValues[field.key] = parsed.storedValue;
+    renderVisualState(parsed, parsed.mode);
+  };
+
+  const initialParsed = parseMateriaState(state.editedValues[field.key], defaultText);
+  state.editedValues[field.key] = initialParsed.storedValue;
+  renderVisualState(initialParsed, initialParsed.mode);
+  return card;
+}
+
 function renderFieldsForm(fields) {
   const groups = new Map();
   fields.forEach((field) => {
@@ -1242,6 +1486,46 @@ function renderFieldsForm(fields) {
   groups.forEach((groupFields, groupName) => {
     const groupEl = document.createElement("div");
     groupEl.className = "field-group";
+
+    const isMateriasGroup = groupFields.length > 0 && groupFields.every(isMateriaField);
+    if (isMateriasGroup) {
+      const headRow = document.createElement("div");
+      headRow.className = "materia-group-header";
+
+      const heading = document.createElement("h3");
+      heading.textContent = groupName;
+
+      const tools = document.createElement("div");
+      tools.className = "materia-group-tools";
+
+      const summaryPill = document.createElement("span");
+      summaryPill.className = "materia-summary-pill";
+      summaryPill.textContent = `0 con nota · ${groupFields.length} por cursar`;
+
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "btn btn-ghost btn-xs";
+      resetBtn.textContent = "Todas por cursar";
+      resetBtn.addEventListener("click", () => {
+        groupFields.forEach((gf) => setFieldValue(gf.key, gf.default || "Por cursar"));
+        updateValidationUI();
+        scheduleDraftSave();
+      });
+
+      tools.append(summaryPill, resetBtn);
+      headRow.append(heading, tools);
+      groupEl.appendChild(headRow);
+
+      const grid = document.createElement("div");
+      grid.className = "materias-grid";
+      groupFields.forEach((field) => {
+        grid.appendChild(createMateriaCard(field, groupEl));
+      });
+      groupEl.appendChild(grid);
+      updateMateriasGroupSummary(groupEl);
+      els.fieldsContainer.appendChild(groupEl);
+      return;
+    }
 
     const heading = document.createElement("h3");
     heading.textContent = groupName;
@@ -1331,7 +1615,7 @@ function renderFieldsForm(fields) {
 function updateProgressStrip(requiredTotal, requiredValid) {
   if (!els.progressLabel || !els.progressFill || !els.progressPercent) return;
   const pct = requiredTotal > 0 ? Math.round((requiredValid / requiredTotal) * 100) : 100;
-  els.progressLabel.innerHTML = `Campos obligatorios completados: <strong>${requiredValid} / ${requiredTotal}</strong>`;
+  els.progressLabel.innerHTML = `Campos obligatorios: <strong>${requiredValid} / ${requiredTotal}</strong>`;
   els.progressPercent.textContent = `${pct}%`;
   els.progressFill.style.width = `${pct}%`;
   els.progressFill.classList.toggle("complete", requiredTotal > 0 && requiredValid === requiredTotal);
@@ -1365,22 +1649,24 @@ function evaluateCurrentFields() {
       control.classList.toggle("is-missing", showErrors && isMissing && field.required);
       control.classList.toggle("is-ambiguous", showErrors && isAmbiguous);
       const note = control.querySelector(".field-status-note");
-      if (showErrors && isMissing && field.required) {
-        note.textContent = "Campo obligatorio vacío";
-        note.className = "field-status-note missing";
-      } else if (showErrors && isAmbiguous) {
-        note.textContent = "Valor ambiguo o pendiente — verifica antes de exportar";
-        note.className = "field-status-note ambiguous";
-      } else if (isNotApplicable) {
-        note.textContent = "No aplica";
-        note.className = "field-status-note na";
-      } else {
-        const profileNote =
-          field.key === "nombre_tramite" || field.key === "caso"
-            ? state.tramiteProfiles[val]?.note || ""
-            : "";
-        note.textContent = profileNote;
-        note.className = profileNote ? "field-status-note profile" : "field-status-note";
+      if (note) {
+        if (showErrors && isMissing && field.required) {
+          note.textContent = "Campo obligatorio vacío";
+          note.className = "field-status-note missing";
+        } else if (showErrors && isAmbiguous) {
+          note.textContent = "Valor ambiguo o pendiente — verifica antes de exportar";
+          note.className = "field-status-note ambiguous";
+        } else if (isNotApplicable) {
+          note.textContent = "No aplica";
+          note.className = "field-status-note na";
+        } else {
+          const profileNote =
+            field.key === "nombre_tramite" || field.key === "caso"
+              ? state.tramiteProfiles[val]?.note || ""
+              : "";
+          note.textContent = profileNote;
+          note.className = profileNote ? "field-status-note profile" : "field-status-note";
+        }
       }
     }
 
@@ -1426,10 +1712,10 @@ function updateValidationUI() {
 
   const messages = [];
   if (missingRequired.length) {
-    messages.push(`Faltan ${missingRequired.length} campo(s) obligatorio(s): ${missingRequired.join(", ")}.`);
+    messages.push(`Faltan: ${missingRequired.join(", ")}.`);
   }
   if (ambiguousFields.length) {
-    messages.push(`Valores ambiguos/pendientes en: ${ambiguousFields.join(", ")}.`);
+    messages.push(`Revisa: ${ambiguousFields.join(", ")}.`);
   }
 
   els.validationSummaryBadge.className = missingRequired.length
@@ -1442,7 +1728,7 @@ function updateValidationUI() {
   els.validationBanner.className = missingRequired.length
     ? "banner banner-danger"
     : "banner banner-warning";
-  els.validationBanner.textContent = `${messages.join(" ")} Puedes completarlos aquí mismo antes de exportar.`;
+  els.validationBanner.textContent = `${messages.join(" ")} Puedes completarlos aqu? mismo antes de exportar.`;
   els.validationBanner.classList.remove("hidden");
 
   els.incompleteConfirmBox.classList.remove("hidden");
@@ -1528,7 +1814,7 @@ async function handleGenerateDocx(event) {
         showFeedback(
           "danger",
           "No se pudo generar el Formato 275",
-          `${res275.errorMessage} Usa "← Volver al 275" para completar o revisar los campos del Formato 275.`
+          `${res275.errorMessage} Usa "? Volver al 275" para completar o revisar los campos del Formato 275.`
         );
         return;
       }
@@ -1580,15 +1866,15 @@ async function handleGenerateDocx(event) {
         showFeedback(
           "ok",
           `Ambos documentos generados y guardados (275 + ${currentDocType().label})`,
-          `Se descargaron "${res275.filename}" y "${res5000.filename}", ambos respaldados en el historial (${targetLabel})${sheetsText}.`,
+          `Descargados: ${res275.filename} y ${res5000.filename}. Guardados en ${targetLabel}${sheetsText}.`,
           downloadButtons
         );
       } else {
         const errs = [res275.historyError, res5000.historyError].filter(Boolean).map(decodeURIComponent);
         showFeedback(
           "warning",
-          "Ambos documentos descargados (con aviso en historial)",
-          `Se descargaron "${res275.filename}" y "${res5000.filename}"${sheetsText}. Aviso historial: ${errs.join("; ") || "sin respaldo completo"}.`,
+          "Documentos descargados (aviso historial)",
+          `Descargados: ${res275.filename} y ${res5000.filename}${sheetsText}. Aviso historial: ${errs.join("; ") || "sin respaldo completo"}.`,
           downloadButtons
         );
       }
@@ -1635,12 +1921,12 @@ async function handleGenerateDocx(event) {
       const sheetsText = extraNotes.length ? ` ${extraNotes.join(" ")}` : "";
       showFeedback(
         "warning",
-        "Documento descargado (sin respaldo en historial)",
+        "Descargado (sin respaldo en historial)",
         `Se descargó "${result.filename}", pero no pudo guardarse en el historial: ${reason}${sheetsText}`
       );
     }
   } catch {
-    showFeedback("danger", "Error de red", "No se pudo descargar el documento Word.");
+    showFeedback("danger", "Error de red", "No se pudo descargar el documento.");
   } finally {
     delete els.generateBtn.dataset.loading;
     updateGenerateBundleUI();
@@ -1711,6 +1997,8 @@ els.allowIncompleteCheckbox.addEventListener("change", () => {
 
 els.clearFieldsBtn.addEventListener("click", () => {
   state.pending275Source = null;
+  if (els.quickStudentSearchInput) els.quickStudentSearchInput.value = "";
+  closeQuickStudentDropdown();
   clearFeedback();
   clearDraft();
   enterManualMode();
@@ -1741,6 +2029,127 @@ document.querySelectorAll(".theme-option").forEach((btn) => {
     closeThemeMenu();
   });
 });
+function closeQuickStudentDropdown() {
+  if (els.quickStudentDropdown) els.quickStudentDropdown.classList.add("hidden");
+}
+
+async function applyQuickStudentRecord(item) {
+  if (!item || !item.id) return;
+  closeQuickStudentDropdown();
+  if (els.quickStudentSearchInput) {
+    els.quickStudentSearchInput.value = item.apellidos_nombres || "";
+  }
+  try {
+    const res = await fetch(`/api/history/${encodeURIComponent(item.id)}`);
+    if (!res.ok) return;
+    const detail = await res.json();
+    const src = detail.fields || {};
+    if (state.docType === "275") {
+      if (detail.doc_type === "275") {
+        state.schemaFields.forEach((f) => {
+          if (src[f.key] !== undefined && src[f.key] !== "") {
+            setFieldValue(f.key, src[f.key]);
+          }
+        });
+      } else {
+        const mapFrom5000 = {
+          apellidos_nombres: src.nombre_estudiante || detail.apellidos_nombres,
+          cedula_identidad: src.cedula_identidad || detail.cedula_identidad,
+          numero_ticket: src.numero_ticket || detail.numero_ticket,
+          fecha_ticket: src.fecha_ticket || detail.fecha_ticket,
+          grupo_actual: src.grupo,
+          planificador_responsable: src.firmante,
+        };
+        Object.entries(mapFrom5000).forEach(([k, v]) => {
+          if (v) setFieldValue(k, v);
+        });
+      }
+    } else {
+      const mapTo5000 = {
+        nombre_estudiante: src.nombre_estudiante || src.apellidos_nombres || detail.apellidos_nombres,
+        cedula_identidad: src.cedula_identidad || detail.cedula_identidad,
+        numero_ticket: src.numero_ticket || detail.numero_ticket,
+        fecha_ticket: src.fecha_ticket || detail.fecha_ticket,
+        grupo: src.grupo || src.grupo_actual,
+        firmante: src.firmante || src.planificador_responsable,
+      };
+      Object.entries(mapTo5000).forEach(([k, v]) => {
+        if (v) setFieldValue(k, v);
+      });
+      if (detail.doc_type === state.docType) {
+        state.schemaFields.forEach((f) => {
+          if (isMateriaField(f) && src[f.key]) setFieldValue(f.key, src[f.key]);
+        });
+      }
+    }
+    updateValidationUI();
+    scheduleDraftSave();
+    showFeedback("ok", "Datos cargados desde el historial", `Se autocompletaron los datos de ${item.apellidos_nombres || item.filename}.`);
+  } catch {
+    // ignore fetch error
+  }
+}
+
+function renderQuickStudentDropdown(queryText) {
+  if (!els.quickStudentDropdown) return;
+  const q = normText(queryText);
+  if (!q) {
+    closeQuickStudentDropdown();
+    return;
+  }
+  const seen = new Set();
+  const matches = [];
+  (state.historyItems || []).forEach((it) => {
+    const name = String(it.apellidos_nombres || "").trim();
+    const cedula = String(it.cedula_identidad || "").trim();
+    const ticket = String(it.numero_ticket || "").trim();
+    const haystack = normText(`${name} ${cedula} ${ticket}`);
+    if (!haystack.includes(q)) return;
+    const dedupKey = `${normText(name)}|${cedula}|${ticket}`;
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
+    matches.push(it);
+  });
+
+  if (!matches.length) {
+    els.quickStudentDropdown.innerHTML = '<div class="quick-student-empty">Sin coincidencias en el historial reciente.</div>';
+    els.quickStudentDropdown.classList.remove("hidden");
+    return;
+  }
+
+  els.quickStudentDropdown.innerHTML = matches.slice(0, 6).map((it) => {
+    const sub = [it.cedula_identidad, it.numero_ticket ? `Ticket #${it.numero_ticket}` : "", docTypeBadgeText(it.doc_type)]
+      .filter(Boolean)
+      .join(" · ");
+    return `
+      <button type="button" class="quick-student-item" role="option" data-history-id="${escapeHtml(it.id)}">
+        <span class="quick-student-name">${escapeHtml(it.apellidos_nombres || it.filename)}</span>
+        <span class="quick-student-sub">${escapeHtml(sub)}</span>
+      </button>
+    `;
+  }).join("");
+  els.quickStudentDropdown.classList.remove("hidden");
+
+  els.quickStudentDropdown.querySelectorAll(".quick-student-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-history-id");
+      const found = (state.historyItems || []).find((x) => String(x.id) === String(id));
+      if (found) applyQuickStudentRecord(found);
+    });
+  });
+}
+
+if (els.quickStudentSearchInput) {
+  els.quickStudentSearchInput.addEventListener("input", () => {
+    renderQuickStudentDropdown(els.quickStudentSearchInput.value);
+  });
+  els.quickStudentSearchInput.addEventListener("focus", () => {
+    if (els.quickStudentSearchInput.value.trim()) {
+      renderQuickStudentDropdown(els.quickStudentSearchInput.value);
+    }
+  });
+}
+
 document.addEventListener("click", (e) => {
   if (els.themeMenu && !els.themeMenu.classList.contains("hidden")) {
     const wrap = els.themeToggleBtn?.closest(".theme-menu-wrap");
@@ -1748,6 +2157,9 @@ document.addEventListener("click", (e) => {
   }
   if (els.docTypeMenu && !els.docTypeMenu.classList.contains("hidden")) {
     if (els.docTypeControl && !els.docTypeControl.contains(e.target)) closeDocTypeMenu();
+  }
+  if (els.quickStudentDropdown && !els.quickStudentDropdown.classList.contains("hidden")) {
+    if (els.quickStudentSearch && !els.quickStudentSearch.contains(e.target)) closeQuickStudentDropdown();
   }
 });
 
@@ -1802,6 +2214,10 @@ if (els.historyClearFiltersBtn) {
 // Atajos: Ctrl+Enter genera, Esc cierra historial/menús
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (els.quickStudentDropdown && !els.quickStudentDropdown.classList.contains("hidden")) {
+      closeQuickStudentDropdown();
+      return;
+    }
     if (els.docTypeMenu && !els.docTypeMenu.classList.contains("hidden")) {
       closeDocTypeMenu();
       els.docTypeDropdownBtn?.focus();
