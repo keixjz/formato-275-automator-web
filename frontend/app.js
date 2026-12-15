@@ -482,6 +482,7 @@ function setFieldValue(key, value) {
     }
   } else if (input) {
     input.value = next;
+    if (typeof wrap._syncSuggestions === "function") wrap._syncSuggestions(next);
   }
 }
 
@@ -1148,6 +1149,205 @@ async function deleteHistoryItem(docId, btn) {
   }
 }
 
+function suggestionInitials(name) {
+  return String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0] || "")
+    .join("")
+    .toUpperCase();
+}
+
+function createSuggestionCombobox(field, input) {
+  const options = Array.isArray(field.options) ? field.options : [];
+  const wrap = document.createElement("div");
+  wrap.className = "suggest-combobox";
+  wrap.dataset.suggestField = field.key;
+
+  const inputWrap = document.createElement("div");
+  inputWrap.className = "suggest-input-wrap";
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "suggest-toggle";
+  toggle.setAttribute("aria-label", `Mostrar opciones de ${field.label}`);
+  toggle.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+
+  const panel = document.createElement("div");
+  panel.className = "suggest-panel hidden";
+  panel.id = `suggestions_${field.key}`;
+  panel.setAttribute("role", "listbox");
+  panel.setAttribute("aria-label", `Opciones de ${field.label}`);
+
+  const head = document.createElement("div");
+  head.className = "suggest-panel-head";
+  head.innerHTML = `<span>Opciones de ${escapeHtml(field.label)}</span><span class="suggest-count">${options.length}</span>`;
+
+  const list = document.createElement("div");
+  list.className = "suggest-list";
+
+  const foot = document.createElement("div");
+  foot.className = "suggest-panel-foot";
+  foot.textContent = "Escribe para filtrar o usa un nombre personalizado.";
+
+  panel.append(head, list, foot);
+  inputWrap.append(input, toggle);
+  wrap.append(inputWrap, panel);
+
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-expanded", "false");
+  input.setAttribute("aria-haspopup", "listbox");
+  input.setAttribute("aria-controls", panel.id);
+  input.autocomplete = "off";
+
+  let visible = [];
+  let activeIndex = -1;
+
+  function setActive(next) {
+    activeIndex = next;
+    const nodes = Array.from(list.querySelectorAll(".suggest-option"));
+    nodes.forEach((node, idx) => node.classList.toggle("active", idx === activeIndex));
+    if (activeIndex >= 0 && nodes[activeIndex]) {
+      input.setAttribute("aria-activedescendant", nodes[activeIndex].id);
+      nodes[activeIndex].scrollIntoView({ block: "nearest" });
+    } else {
+      input.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function renderOptions() {
+    const query = normText(input.value);
+    const matches = query
+      ? options.filter((opt) => normText(opt).includes(query))
+      : options.slice();
+
+    list.innerHTML = "";
+    visible = [];
+
+    matches.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "suggest-option";
+      btn.id = `${panel.id}_opt_${visible.length}`;
+      btn.setAttribute("role", "option");
+      btn.dataset.value = opt;
+      const isSelected = normText(opt) === normText(input.value);
+      btn.setAttribute("aria-selected", String(isSelected));
+      btn.innerHTML = `
+        <span class="suggest-avatar">${escapeHtml(suggestionInitials(opt))}</span>
+        <span class="suggest-option-text">
+          <span class="suggest-option-name">${escapeHtml(opt)}</span>
+          <span class="suggest-option-meta">${isSelected ? "Seleccionado" : "Seleccionar"}</span>
+        </span>
+        ${isSelected ? '<span class="suggest-check">✓</span>' : ""}
+      `;
+      btn.addEventListener("click", () => commit(opt));
+      list.appendChild(btn);
+      visible.push(opt);
+    });
+
+    const typed = input.value.trim();
+    if (typed && !matches.some((opt) => normText(opt) === normText(typed))) {
+      const custom = document.createElement("button");
+      custom.type = "button";
+      custom.className = "suggest-option suggest-custom";
+      custom.id = `${panel.id}_opt_${visible.length}`;
+      custom.setAttribute("role", "option");
+      custom.dataset.value = typed;
+      custom.innerHTML = `
+        <span class="suggest-avatar">${escapeHtml(suggestionInitials(typed))}</span>
+        <span class="suggest-option-text">
+          <span class="suggest-option-name">Usar "${escapeHtml(typed)}"</span>
+          <span class="suggest-option-meta">Nombre personalizado</span>
+        </span>
+      `;
+      custom.addEventListener("click", () => commit(typed));
+      list.appendChild(custom);
+      visible.push(typed);
+    }
+
+    if (!visible.length) {
+      const empty = document.createElement("div");
+      empty.className = "suggest-empty";
+      empty.textContent = "Sin coincidencias. Puedes escribir un nombre personalizado.";
+      list.appendChild(empty);
+    }
+
+    setActive(-1);
+  }
+
+  function openPanel() {
+    wrap.classList.add("is-open");
+    panel.classList.remove("hidden");
+    input.setAttribute("aria-expanded", "true");
+    renderOptions();
+  }
+
+  function closePanel() {
+    wrap.classList.remove("is-open");
+    panel.classList.add("hidden");
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    activeIndex = -1;
+  }
+
+  function commit(value) {
+    input.value = value;
+    state.editedValues[field.key] = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    closePanel();
+  }
+
+  toggle.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (panel.classList.contains("hidden")) openPanel();
+    else closePanel();
+  });
+
+  input.addEventListener("click", () => {
+    if (panel.classList.contains("hidden")) openPanel();
+  });
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closePanel();
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (panel.classList.contains("hidden")) openPanel();
+      setActive(Math.min(activeIndex + 1, visible.length - 1));
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (panel.classList.contains("hidden")) openPanel();
+      setActive(Math.max(activeIndex - 1, 0));
+      return;
+    }
+    if (event.key === "Enter" && !panel.classList.contains("hidden") && visible.length) {
+      event.preventDefault();
+      const target = activeIndex >= 0 ? visible[activeIndex] : (input.value.trim() || visible[0]);
+      commit(target);
+    }
+  });
+
+  wrap._closeSuggestions = closePanel;
+  wrap._syncSuggestions = () => {
+    if (!panel.classList.contains("hidden")) renderOptions();
+  };
+
+  return {
+    container: wrap,
+    onInput: () => {
+      if (!panel.classList.contains("hidden")) renderOptions();
+    }
+  };
+}
+
 function createSelectControl(field) {
   const container = document.createElement("div");
   const select = document.createElement("select");
@@ -1578,26 +1778,20 @@ function renderFieldsForm(fields) {
           input.type = "text";
         }
 
+        let comboboxApi = null;
         if (field.type !== "textarea" && Array.isArray(field.options) && field.options.length > 0) {
-          const listId = `datalist_${field.key}`;
-          const datalist = document.createElement("datalist");
-          datalist.id = listId;
-          field.options.forEach((optVal) => {
-            const opt = document.createElement("option");
-            opt.value = optVal;
-            datalist.appendChild(opt);
-          });
-          input.setAttribute("list", listId);
-          wrap.appendChild(datalist);
+          comboboxApi = createSuggestionCombobox(field, input);
+          controlEl = comboboxApi.container;
+        } else {
+          controlEl = input;
         }
 
         input.addEventListener("input", () => {
           state.editedValues[field.key] = input.value;
           if (state.activeTramite) applyTramiteProfile(state.activeTramite);
+          if (comboboxApi) comboboxApi.onInput();
           updateValidationUI();
         });
-
-        controlEl = input;
       }
 
       const statusNote = document.createElement("span");
@@ -2161,6 +2355,9 @@ document.addEventListener("click", (e) => {
   if (els.quickStudentDropdown && !els.quickStudentDropdown.classList.contains("hidden")) {
     if (els.quickStudentSearch && !els.quickStudentSearch.contains(e.target)) closeQuickStudentDropdown();
   }
+  document.querySelectorAll(".suggest-combobox").forEach((cb) => {
+    if (!cb.contains(e.target)) cb._closeSuggestions?.();
+  });
 });
 
 function refreshHistoryWithFilters() {

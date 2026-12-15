@@ -850,11 +850,17 @@ def test_frontend_exposes_next_to_5000_sync_for_retiro_temporal(test_client: Tes
     assert "js-duplicate-history" in js_res.text
     assert "createMateriaCard" in js_res.text
     assert "parseMateriaState" in js_res.text
+    assert "createSuggestionCombobox" in js_res.text
+    assert "suggest-option" in js_res.text
+    assert "Usar \"" in js_res.text
     css_res = test_client.get("/static/styles.css")
     assert css_res.status_code == 200
     assert ".materia-card" in css_res.text
     assert ".quick-student-dropdown" in css_res.text
     assert ".next-action-note" in css_res.text
+    assert ".suggest-combobox" in css_res.text
+    assert ".suggest-panel" in css_res.text
+    assert ".suggest-avatar" in css_res.text
 
 
 def _ppa_fields() -> dict[str, str]:
